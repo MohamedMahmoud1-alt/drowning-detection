@@ -1,2 +1,169 @@
-# drowning-detection
-Real-time drowning and submersion detection for pool cameras: YOLO26 detection, pool-tuned ByteTrack tracking and a temporal submersion risk engine.
+# Real-Time Drowning & Submersion Detection
+
+A computer-vision pipeline that watches pool footage and raises an alarm when a swimmer goes under and does not come back up. It runs on ordinary CCTV or IP-camera streams, on a single GPU, at better than 30 FPS.
+
+The system is built as four layers that each answer a different question:
+
+1. **Where are the people, and does one of them look like they are drowning?** — a YOLO26n detector with two classes, `swim` and `drown`.
+2. **Is it the same person from frame to frame?** — ByteTrack, re-tuned for pool scenes, plus a canonical-ID layer that merges fragmented tracks and rejects noise.
+3. **How long have they been under, and is the situation getting worse?** — a temporal state machine with hysteresis, pre-submersion cues and a fused risk score.
+4. **Does the body movement itself look like distress?** *(optional)* — a VideoMAE clip classifier whose threat probability is fused into the risk score.
+
+![Per-frame latency and throughput on the 524-frame pool test clip](results/figures/realtime_benchmark_test_pool.png)
+
+---
+
+## Results
+
+All figures below are measured from artifacts produced by the project itself, on a single NVIDIA Tesla T4. Nothing here is estimated.
+
+| What | Value | Source artifact |
+| --- | --- | --- |
+| Detector | YOLO26n, 2 classes, 2,561,683 parameters, 5.2 MB checkpoint | `results/model_summary.json` |
+| Validation, best epoch (5/10) | P 0.400 · R 0.477 · mAP@50 0.349 · mAP@50-95 0.160 | `results/training_results.csv` |
+| Validation, final epoch (10/10) | P 0.408 · R 0.501 · mAP@50 0.348 · mAP@50-95 0.156 | `results/training_results.csv` |
+| Throughput, 524-frame pool clip at 640 px | 19.7 ms mean / 20.9 ms p95 per frame · 53.2 FPS | `results/realtime_report_test_pool.json` |
+| Tracking on the same clip | 76 raw ByteTrack IDs → 37 canonical swimmers · 8 noise tracks rejected · 54 events | `results/realtime_report_test_pool.json` |
+| Training setup | 10 epochs · 320 px · batch 16 · AdamW · AMP · 54 min | checkpoint metadata |
+
+Two things worth saying plainly:
+
+- **The detector is an early baseline, not a finished model.** Ten epochs at 320 px is enough to prove the pipeline works end to end, not enough to trust the detector on a new pool. `docs/EVALUATION.md` breaks down where it fails and what the failure costs downstream.
+- **There is no held-out test split in the artifacts.** The numbers above are validation numbers on the project's own split. Treat them as an honest baseline, not as a claim of field accuracy.
+
+---
+
+## How it works
+
+```
+video / RTSP / camera
+        │
+        ▼
+┌───────────────────────────┐
+│ Stage 1 · Detection       │  YOLO26n · classes {swim, drown}
+│                           │  conf 0.18 · IoU 0.50 · min box area 1.2e-4
+└───────────┬───────────────┘
+            ▼
+┌───────────────────────────┐
+│ Stage 2 · Tracking        │  ByteTrack, pool-tuned
+│                           │  buffer 120 frames · new-track 0.42 · match 0.80
+│  + canonical swimmer IDs  │  re-ID across gaps · noise rejection · deck-exit
+└───────────┬───────────────┘
+            ▼
+┌───────────────────────────┐
+│ Stage 3 · Temporal engine │  ACTIVE → SUBMERGED_NORMAL → WARNING → CRITICAL
+│                           │  EMA of drown probability · sink cue · confidence drop
+│                           │  surface-distress timers · risk score · events
+└───────────┬───────────────┘
+            ▼
+     HUD overlay + alert callbacks + JSON report
+            ▲
+┌───────────┴───────────────┐
+│ Stage 4 · Behaviour (opt.)│  VideoMAE clip model → P(threat) per swimmer
+│                           │  noisy-OR fused into the risk score
+└───────────────────────────┘
+```
+
+**Stage 1 — Detection.** A fine-tuned YOLO26n predicts two classes per frame. A confidence of 0.18 is deliberately low: the temporal layer is designed to filter false positives, and a missed swimmer is far more expensive than a spurious box.
+
+**Stage 2 — Tracking.** ByteTrack's association thresholds are relaxed and its track buffer extended to 120 frames (4 s at 30 FPS), because a submerged swimmer disappears for seconds and must still be the same track when they resurface. On top of the tracker, `SubmersionDetector` maintains **canonical swimmer IDs**: raw tracker IDs are merged when a new detection appears close to where a lost track was heading, with a scale check so that a head-only detection after submersion is still recognised as the same person. Tracks that vanish at the frame border are marked as exits, not drownings, so people walking off the edge of the pool do not trigger alarms.
+
+**Stage 3 — Temporal engine.** Each canonical swimmer carries an exponential moving average of the `drown` class probability, a "sink cue" built from box shrinkage and downward velocity, and a confidence-drop cue. When a swimmer disappears inside the water polygon the track becomes `SUBMERGED_NORMAL`; after 5 s it escalates to `SUBMERGED_WARNING`, after 10 s to `SUBMERGED_CRITICAL`. Swimmers already flagged as high-risk escalate on a shorter clock (2 s / 4.5 s). If the swimmer stays visible but the model keeps saying `drown`, a separate surface-distress timer fires `SURFACE_DROWNING_WARNING` at 2.5 s and `SURFACE_DROWNING_CRITICAL` at 5 s. Every transition emits a structured event with a timestamp, the swimmer ID and the evidence behind it.
+
+**Stage 4 — Behaviour (optional).** `drowning_analysis.py` keeps a rolling ~2.4 s clip per swimmer and runs a VideoMAE model over it, producing a probability that the *movement* is a distress pattern. The score is fused into the risk score with a noisy-OR and its own hysteresis (0.60 sustained 1.5 s → warning, 0.85 sustained 3 s → critical). The pipeline runs unchanged without it; this layer needs a fine-tuned checkpoint that this repository does not ship.
+
+The full design, thresholds and event catalogue are in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
+
+---
+
+## Repository layout
+
+```
+.
+├── src/
+│   ├── submersion_detector.py    Stage 3: canonical IDs, state machine, risk score, events
+│   ├── realtime_pipeline.py      Stages 1-3 wired together: capture, inference, tracking, HUD
+│   ├── drowning_analysis.py      Stage 4: VideoMAE behaviour model (inference + training CLI)
+│   └── run_demo.py               Command-line demo: video in, annotated video + JSON report out
+├── configs/
+│   └── pool_bytetrack.yaml       ByteTrack settings tuned for pool scenes
+├── notebooks/
+│   └── computer-vision.ipynb     Colab that builds, runs and benchmarks the pipeline
+├── results/
+│   ├── training_results.csv      Per-epoch detector metrics
+│   ├── realtime_report_test_pool.json   Full run report on the 524-frame test clip
+│   ├── realtime_telemetry_test_pool.csv Per-frame latency and swimmer counts
+│   ├── model_summary.json        Checkpoint metadata (classes, parameters, training args)
+│   └── figures/                  Confusion matrix, PR/F1 curves, benchmark plot, val batches
+├── docs/
+│   ├── ARCHITECTURE.md           Design, thresholds, event catalogue
+│   ├── EVALUATION.md             How good the model actually is, measured and unpacked
+│   └── DATA.md                   Dataset, labels and how to obtain them
+└── requirements.txt
+```
+
+## Quick start
+
+```bash
+git clone https://github.com/MohamedMahmoud1-alt/drowning-detection.git
+cd drowning-detection
+python -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+```
+
+Put the weights and a video somewhere outside the repository (see [Data and weights](#data-and-weights)) and run:
+
+```bash
+python src/run_demo.py \
+  --weights /path/to/best.pt \
+  --source  /path/to/pool_clip.mp4 \
+  --output  outputs/demo.mp4 \
+  --report  outputs/demo_report.json
+```
+
+Add `--display` to watch the annotated stream in a window, or pass a camera index / RTSP URL as `--source`. Add `--behavior-model /path/to/videomae_dir` to enable Stage 4.
+
+From Python:
+
+```python
+from realtime_pipeline import RealtimeDrowningPipeline
+
+pipe = RealtimeDrowningPipeline(weights_path="best.pt", tracker_cfg="configs/pool_bytetrack.yaml")
+for packet in pipe.stream(source="pool_clip.mp4", on_alert=lambda ev: print(ev["event_type"], ev["details"])):
+    frame = packet["annotated_frame"]     # BGR frame with the HUD drawn
+    states = packet["states"]             # per-swimmer status, timers, risk score
+```
+
+## Data and weights
+
+The dataset, the trained weights, the source videos and the raw training runs are **not** in this repository — together they are about 900 MB. `docs/DATA.md` describes the dataset, the label format and where each artifact lives. The short version:
+
+- **Weights** — `best.pt` (5.2 MB, YOLO26n, classes `{0: swim, 1: drown}`). Any YOLO checkpoint with the same two-class head works; pass it with `--weights`.
+- **Dataset** — 91 clips, 48,070 labelled frames, 99,602 boxes (`swim` 75,096 · `drown` 24,506), in YOLO detection format with a `data.yaml`.
+- **Test clip** — a 524-frame pool sequence used for the benchmark numbers above.
+
+## Evaluation and limitations
+
+`docs/EVALUATION.md` contains the full measurement: per-class behaviour from the validation confusion matrix, where the detector breaks, what that does to the temporal layer, and which claims in this repository are verified and which are not.
+
+Known limitations, in order of how much they matter:
+
+- Detector trained for 10 epochs at 320 px; it is underfit and it confuses `drown` with background clutter.
+- Every threshold in Stage 3 is hand-set from a small number of clips, not tuned on a labelled event set.
+- No labelled ground truth for *events*, so alarm precision and recall are unmeasured. What is measured is detection quality and runtime.
+- One camera geometry and one pool style. The water polygon is a fixed rectangle by default, or auto-detected by colour segmentation — neither is validated across venues.
+- No identity persistence across occlusion by other swimmers beyond a 2.5 s grace window.
+
+## Tech stack
+
+Python · PyTorch 2.11 · Ultralytics 8.4 · OpenCV · ByteTrack · (optional) Hugging Face Transformers / VideoMAE
+
+## Team
+
+Graduation project, New Ismailia National University.
+
+Maintainer: **Mohamed Mahmoud Mohamed Salem** ([@MohamedMahmoud1-alt](https://github.com/MohamedMahmoud1-alt)).
+
+## License
+
+No license file is included yet. The code depends on Ultralytics YOLO, which is AGPL-3.0; any redistribution should account for that.

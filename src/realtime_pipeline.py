@@ -1,0 +1,438 @@
+import math
+import time
+import logging
+import warnings
+import threading
+from typing import Callable, Generator, List, Optional, Sequence, Tuple, Union
+
+import cv2
+import numpy as np
+import torch
+from ultralytics import YOLO
+
+try:
+    from submersion_detector import SubmersionConfig, SubmersionDetector, detect_pool_water_roi
+except ImportError:
+    from .submersion_detector import SubmersionConfig, SubmersionDetector, detect_pool_water_roi
+
+try:  # optional: VideoMAE behaviour analysis (transformers is imported lazily inside)
+    from drowning_analysis import VideoMAEConfig, VideoMAEThreatAnalyzer
+except ImportError:
+    try:
+        from .drowning_analysis import VideoMAEConfig, VideoMAEThreatAnalyzer
+    except ImportError:
+        VideoMAEConfig = VideoMAEThreatAnalyzer = None
+
+warnings.filterwarnings("ignore", message=".*half.*deprecated.*")
+logging.getLogger("ultralytics").setLevel(logging.ERROR)
+
+
+class LatestFrameGrabber:
+    def __init__(self, source: Union[int, str]):
+        self.cap = cv2.VideoCapture(source)
+        if not self.cap.isOpened():
+            raise RuntimeError(f"Unable to open live stream: {source}")
+        self.fps = float(self.cap.get(cv2.CAP_PROP_FPS) or 30.0)
+        self.width = int(self.cap.get(cv2.CAP_PROP_FRAME_WIDTH))
+        self.height = int(self.cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
+        self._lock = threading.Lock()
+        self._frame: Optional[np.ndarray] = None
+        self._grabbed_idx: int = -1
+        self._stopped = False
+        self._thread = threading.Thread(target=self._reader_loop, daemon=True)
+        self._thread.start()
+
+    def _reader_loop(self):
+        idx = 0
+        while not self._stopped:
+            ok, frame = self.cap.read()
+            if not ok:
+                self._stopped = True
+                break
+            with self._lock:
+                self._frame = frame
+                self._grabbed_idx = idx
+            idx += 1
+
+    def read_latest(self, last_processed_idx: int, timeout_sec: float = 2.0) -> Tuple[bool, Optional[np.ndarray], int]:
+        deadline = time.time() + timeout_sec
+        while time.time() < deadline:
+            with self._lock:
+                if self._frame is not None and self._grabbed_idx > last_processed_idx:
+                    return True, self._frame.copy(), self._grabbed_idx
+            if self._stopped:
+                return False, None, last_processed_idx
+            time.sleep(0.002)
+        return False, None, last_processed_idx
+
+    def release(self):
+        self._stopped = True
+        self._thread.join(timeout=1.0)
+        self.cap.release()
+
+
+STATUS_COLORS_BGR = {
+    "ACTIVE": (50, 235, 110),             # Electric Lime (high contrast over blue water)
+    "SURFACE_DISTRESS": (0, 140, 255),    # Bright Orange
+    "OCCLUDED": (0, 230, 255),            # Vivid Yellow
+    "SUBMERGED_NORMAL": (0, 140, 255),    # Bright Orange
+    "SUBMERGED_WARNING": (45, 20, 255),   # Crimson Red
+    "SUBMERGED_CRITICAL": (30, 0, 235),   # Deep Alarm Red
+    "EXITED": (180, 180, 180),            # Neutral Gray
+}
+
+
+def draw_realtime_hud(
+    frame: np.ndarray,
+    states: List[dict],
+    frame_idx: int,
+    ts_sec: float,
+    inst_fps: float,
+    latency_ms: float,
+    water_roi_polygon: Optional[Sequence[Tuple[float, float]]] = None,
+    show_behavior: bool = False,
+) -> np.ndarray:
+    out_h, out_w = frame.shape[:2]
+    canvas = frame.copy()
+
+    if water_roi_polygon and len(water_roi_polygon) >= 3:
+        pts = np.array([[int(x * out_w), int(y * out_h)] for x, y in water_roi_polygon], dtype=np.int32)
+        cv2.polylines(canvas, [pts], isClosed=True, color=(50, 235, 110), thickness=1, lineType=cv2.LINE_AA)
+
+    submerged_cnt = 0
+    crit_cnt = 0
+
+    for st in states:
+        status = st["status"]
+        color = STATUS_COLORS_BGR.get(status, (50, 235, 110))
+        cid = st["canonical_id"]
+
+        if status == "ACTIVE":
+            x1, y1 = int(st["x1"]), int(st["y1"])
+            x2, y2 = int(st["x2"]), int(st["y2"])
+            surf_sec = st.get("surface_distress_sec", 0.0)
+            b_level = st.get("behavior_level", "NONE")
+            b_prob = st.get("behavior_threat", 0.0)
+            is_critical = surf_sec >= 5.0 or b_level == "CRITICAL"
+            is_distress = st["drown_ema"] >= 0.45 or surf_sec >= 2.0 or b_level != "NONE"
+            if is_distress:
+                color = STATUS_COLORS_BGR["SUBMERGED_CRITICAL"] if is_critical else STATUS_COLORS_BGR["SURFACE_DISTRESS"]
+                if is_critical:
+                    crit_cnt += 1
+            cv2.rectangle(canvas, (x1 - 1, y1 - 1), (x2 + 1, y2 + 1), (15, 23, 42), 3)
+            cv2.rectangle(canvas, (x1, y1), (x2, y2), color, 2)
+
+            if surf_sec >= 2.0 or st["drown_ema"] >= 0.45:
+                state_tag = f"DISTRESS {surf_sec:.1f}s"
+            elif b_level != "NONE":
+                state_tag = f"THREAT {b_prob:.0%}"
+            else:
+                state_tag = f"risk:{st['risk_score']:.2f}"
+            if show_behavior and b_level == "NONE" and surf_sec < 2.0:
+                state_tag += f" AI:{b_prob:.2f}"
+            label = f"ID:{cid} | {state_tag}"
+            cv2.rectangle(canvas, (x1, max(0, y1 - 22)), (x1 + len(label) * 8 + 8, y1), color, -1)
+            fg = (255, 255, 255) if is_critical else (15, 23, 42)
+            cv2.putText(canvas, label, (x1 + 4, max(15, y1 - 5)),
+                        cv2.FONT_HERSHEY_SIMPLEX, 0.48, fg, 2, cv2.LINE_AA)
+
+        elif status.startswith("SUBMERGED") or status == "OCCLUDED":
+            if status.startswith("SUBMERGED"):
+                submerged_cnt += 1
+            if status == "SUBMERGED_CRITICAL":
+                crit_cnt += 1
+
+            px, py = int(st["pred_cx"]), int(st["pred_cy"])
+            radius = 18 + int(5 * math.sin(frame_idx * 0.35)) if status.startswith("SUBMERGED") else 14
+            cv2.circle(canvas, (px, py), radius + 2, (15, 23, 42), 4)
+            cv2.circle(canvas, (px, py), radius, color, 2)
+            cv2.line(canvas, (px - 9, py), (px + 9, py), color, 2)
+            cv2.line(canvas, (px, py - 9), (px, py + 9), color, 2)
+
+            tag = (
+                f"ID:{cid} | OCCLUDED"
+                if status == "OCCLUDED"
+                else f"ID:{cid} | {status.replace('SUBMERGED_', '')}: {st['submerged_sec']:.1f}s"
+            )
+            tx = max(8, min(out_w - 250, px - 60))
+            ty = max(32, py - radius - 8)
+            cv2.rectangle(canvas, (tx, ty - 20), (tx + len(tag) * 8 + 10, ty + 4), color, -1)
+            fg = (255, 255, 255) if ("WARNING" in status or "CRITICAL" in status) else (15, 23, 42)
+            cv2.putText(canvas, tag, (tx + 5, ty - 3),
+                        cv2.FONT_HERSHEY_SIMPLEX, 0.48, fg, 2, cv2.LINE_AA)
+
+    overlay = canvas.copy()
+    cv2.rectangle(overlay, (12, 12), (520, 86), (15, 23, 42), -1)
+    cv2.addWeighted(overlay, 0.82, canvas, 0.18, 0, canvas)
+
+    banner = "CRITICAL ALARM" if crit_cnt > 0 else ("SUBMERGED" if submerged_cnt > 0 else "LIVE CLEAR")
+    banner_bgr = (45, 20, 255) if crit_cnt > 0 else ((0, 140, 255) if submerged_cnt > 0 else (50, 235, 110))
+    cv2.putText(canvas, f"LIVE t={ts_sec:5.2f}s | {inst_fps:4.1f} FPS ({latency_ms:4.1f}ms) | {banner}",
+                (20, 38), cv2.FONT_HERSHEY_SIMPLEX, 0.50, banner_bgr, 2, cv2.LINE_AA)
+    info = (f"Active: {sum(1 for s in states if s['status'] == 'ACTIVE')} | "
+            f"Submerged: {submerged_cnt} | Critical: {crit_cnt}")
+    if show_behavior:
+        info += f" | AI threats: {sum(1 for s in states if s.get('behavior_level', 'NONE') != 'NONE')}"
+    cv2.putText(canvas, info,
+                (20, 68), cv2.FONT_HERSHEY_SIMPLEX, 0.48, (241, 245, 249), 1, cv2.LINE_AA)
+    return canvas
+
+
+class RealtimeDrowningPipeline:
+    def __init__(
+        self,
+        weights_path: str,
+        tracker_cfg: str = "bytetrack.yaml",
+        imgsz: int = 640,
+        conf_thresh: float = 0.18,
+        iou_thresh: float = 0.50,
+        min_box_area_ratio: float = 0.00012,
+        water_roi_polygon: Optional[List[Tuple[float, float]]] = None,
+        auto_detect_water_roi: bool = False,
+        draw_water_roi: bool = True,
+        device: Optional[Union[int, str]] = None,
+        behavior_model_path: Optional[str] = None,
+        behavior_cfg: Optional["VideoMAEConfig"] = None,
+    ):
+        self.device = (0 if torch.cuda.is_available() else "cpu") if device is None else device
+        self.use_half = (self.device != "cpu") and torch.cuda.is_available() and not str(weights_path).endswith(".engine")
+        self.model = YOLO(weights_path)
+        self.tracker_cfg = tracker_cfg
+        self.imgsz = imgsz
+        self.conf_thresh = conf_thresh
+        self.iou_thresh = iou_thresh
+        self.min_box_area_ratio = min_box_area_ratio
+        self.water_roi_polygon = water_roi_polygon or [(0.03, 0.08), (0.97, 0.08), (0.97, 0.96), (0.03, 0.96)]
+        self.auto_detect_water_roi = auto_detect_water_roi
+        self.draw_water_roi = draw_water_roi
+        self.class_names = {0: "swim", 1: "drown"}
+
+        # Warm up GPU kernels so frame 0 has no cold-start latency spike
+        dummy = np.zeros((self.imgsz, self.imgsz, 3), dtype=np.uint8)
+        with torch.inference_mode():
+            for _ in range(2):
+                self.model.predict(source=dummy, imgsz=self.imgsz, device=self.device, half=self.use_half, verbose=False)
+
+        # Optional VideoMAE behaviour analysis (movement -> P(threat)); pipeline works unchanged without it.
+        self.behavior: Optional["VideoMAEThreatAnalyzer"] = None
+        if behavior_model_path or behavior_cfg:
+            if VideoMAEThreatAnalyzer is None:
+                raise ImportError("drowning_analysis.py not found next to realtime_pipeline.py")
+            cfg = behavior_cfg or VideoMAEConfig(model_path=behavior_model_path, device=self.device)
+            self.behavior = VideoMAEThreatAnalyzer(cfg)
+
+    @staticmethod
+    def _normalize_frame_resolution(frame: np.ndarray, max_width: int) -> np.ndarray:
+        h, w = frame.shape[:2]
+        if max_width > 0 and w > max_width:
+            scale = max_width / float(w)
+            new_w = int(round(w * scale))
+            new_h = int(round(h * scale))
+            new_w -= new_w % 2
+            new_h -= new_h % 2
+            return cv2.resize(frame, (new_w, new_h), interpolation=cv2.INTER_AREA)
+        return frame
+
+    def _extract_detections(self, res, frame_area: int) -> List[dict]:
+        detections = []
+        if res.boxes is None or res.boxes.id is None:
+            return detections
+
+        xyxy = res.boxes.xyxy.cpu().numpy()
+        tids = res.boxes.id.int().cpu().tolist()
+        cids = res.boxes.cls.int().cpu().tolist()
+        confs = res.boxes.conf.cpu().tolist()
+
+        for box, tid, cid, conf in zip(xyxy, tids, cids, confs):
+            x1, y1, x2, y2 = map(float, box)
+            w, h = max(0.0, x2 - x1), max(0.0, y2 - y1)
+            if (w * h) / frame_area < self.min_box_area_ratio:
+                continue
+            detections.append({
+                "track_id": int(tid),
+                "class_id": int(cid),
+                "class_name": self.class_names.get(int(cid), str(cid)),
+                "confidence": float(conf),
+                "x1": x1, "y1": y1, "x2": x2, "y2": y2,
+                "cx": (x1 + x2) / 2.0,
+                "cy": (y1 + y2) / 2.0,
+            })
+        return detections
+
+    def stream(
+        self,
+        source: Union[int, str],
+        frame_stride: int = 1,
+        realtime_pacing: bool = False,
+        max_output_width: int = 1280,
+        on_alert: Optional[Callable[[dict], None]] = None,
+    ) -> Generator[dict, None, None]:
+        is_live_camera = isinstance(source, int) or (
+            isinstance(source, str) and source.lower().startswith(("rtsp://", "http://", "https://"))
+        )
+
+        if is_live_camera:
+            grabber = LatestFrameGrabber(source)
+            fps = grabber.fps
+            raw_w, raw_h = grabber.width, grabber.height
+        else:
+            cap = cv2.VideoCapture(str(source))
+            if not cap.isOpened():
+                raise RuntimeError(f"Could not open video source: {source}")
+            fps = float(cap.get(cv2.CAP_PROP_FPS) or 30.0)
+            raw_w = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
+            raw_h = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
+
+        scale = min(1.0, max_output_width / max(raw_w, 1)) if max_output_width > 0 else 1.0
+        proc_w = int(round(raw_w * scale)) - (int(round(raw_w * scale)) % 2)
+        proc_h = int(round(raw_h * scale)) - (int(round(raw_h * scale)) % 2)
+
+        detector = None
+        active_roi = self.water_roi_polygon
+        frame_area = max(proc_w * proc_h, 1)
+        stream_wall_start = time.perf_counter()
+        last_processed = -1
+        dropped_frames = 0
+        if self.behavior is not None:
+            # live / paced streams: background worker (never blocks the video loop);
+            # offline as-fast-as-possible: inline inference so results line up with video time
+            self.behavior.reset(async_mode=is_live_camera or realtime_pacing)
+
+        try:
+            with torch.inference_mode():
+                while True:
+                    if is_live_camera:
+                        ok, raw_frame, f_idx = grabber.read_latest(last_processed)
+                        if not ok or raw_frame is None:
+                            break
+                        if last_processed >= 0 and f_idx > last_processed + 1:
+                            dropped_frames += (f_idx - last_processed - 1)
+                        last_processed = f_idx
+                        ts_sec = time.perf_counter() - stream_wall_start
+                    else:
+                        ok, raw_frame = cap.read()
+                        if not ok:
+                            break
+                        f_idx = last_processed + 1
+                        last_processed = f_idx
+                        ts_sec = f_idx / fps
+
+                    if frame_stride > 1 and (f_idx % frame_stride != 0):
+                        continue
+
+                    frame = self._normalize_frame_resolution(raw_frame, max_output_width)
+
+                    if detector is None:
+                        if self.auto_detect_water_roi:
+                            active_roi = detect_pool_water_roi(frame, fallback_polygon=self.water_roi_polygon)
+                        detector = SubmersionDetector(
+                            SubmersionConfig(
+                                fps=fps,
+                                frame_width=frame.shape[1],
+                                frame_height=frame.shape[0],
+                                water_roi_polygon=active_roi,
+                            )
+                        )
+
+                    t_frame_start = time.perf_counter()
+
+                    res = self.model.track(
+                        source=frame,
+                        tracker=self.tracker_cfg,
+                        persist=True,
+                        imgsz=self.imgsz,
+                        conf=self.conf_thresh,
+                        iou=self.iou_thresh,
+                        device=self.device,
+                        half=self.use_half,
+                        verbose=False,
+                    )[0]
+
+                    detections = self._extract_detections(res, frame_area)
+                    if self.behavior is not None:
+                        detector.update_behavior(self.behavior.get_scores(ts_sec), ts_sec)
+                    states, new_events = detector.step(f_idx, detections, timestamp_sec=ts_sec)
+                    if self.behavior is not None:
+                        self.behavior.update(frame, states, ts_sec)
+
+                    for ev in new_events:
+                        if on_alert is not None:
+                            on_alert(ev)
+
+                    infer_ms = (time.perf_counter() - t_frame_start) * 1000.0
+                    inst_fps = 1000.0 / max(infer_ms, 1e-3)
+                    annotated = draw_realtime_hud(
+                        frame,
+                        states,
+                        f_idx,
+                        ts_sec,
+                        inst_fps,
+                        infer_ms,
+                        water_roi_polygon=active_roi if self.draw_water_roi else None,
+                        show_behavior=self.behavior is not None,
+                    )
+
+                    if not is_live_camera and realtime_pacing:
+                        target_elapsed = ts_sec
+                        actual_elapsed = time.perf_counter() - stream_wall_start
+                        if target_elapsed > actual_elapsed:
+                            time.sleep(target_elapsed - actual_elapsed)
+
+                    yield {
+                        "frame_idx": f_idx,
+                        "source_fps": round(fps, 3),
+                        "timestamp_sec": round(ts_sec, 3),
+                        "latency_ms": round(infer_ms, 2),
+                        "inst_fps": round(inst_fps, 1),
+                        "dropped_frames": dropped_frames,
+                        "water_roi_polygon": active_roi,
+                        "states": states,
+                        "new_events": new_events,
+                        "annotated_frame": annotated,
+                        "behavior_scores": self.behavior.get_scores(ts_sec) if self.behavior is not None else {},
+                        "detector": detector,
+                    }
+        finally:
+            if self.behavior is not None:
+                self.behavior.stop()
+            if is_live_camera:
+                grabber.release()
+            else:
+                cap.release()
+
+
+def main() -> None:
+    import argparse
+    import json
+
+    ap = argparse.ArgumentParser(description="Real-time drowning detection (YOLO + tracking + VideoMAE)")
+    ap.add_argument("--source", required=True, help="video file, camera index, or rtsp/http URL")
+    ap.add_argument("--weights", required=True, help="YOLO weights (classes: 0=swim, 1=drown)")
+    ap.add_argument("--behavior-model", default=None, help="VideoMAE checkpoint dir from drowning_analysis.py train")
+    ap.add_argument("--auto-roi", action="store_true", help="auto-detect the pool water polygon")
+    ap.add_argument("--no-display", action="store_true")
+    args = ap.parse_args()
+
+    source: Union[int, str] = int(args.source) if args.source.isdigit() else args.source
+    pipe = RealtimeDrowningPipeline(
+        weights_path=args.weights,
+        auto_detect_water_roi=args.auto_roi,
+        behavior_model_path=args.behavior_model,
+    )
+    last = None
+    try:
+        for out in pipe.stream(source, realtime_pacing=True,
+                               on_alert=lambda ev: print(f"[ALERT] t={ev['timestamp_sec']:.2f}s {ev['event_type']}: {ev['details']}")):
+            last = out
+            if not args.no_display:
+                cv2.imshow("Drowning detection", out["annotated_frame"])
+                if cv2.waitKey(1) & 0xFF == ord("q"):
+                    break
+    finally:
+        cv2.destroyAllWindows()
+    if last is not None:
+        print(json.dumps(last["detector"].build_summary(), indent=2))
+
+
+if __name__ == "__main__":
+    main()

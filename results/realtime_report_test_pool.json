@@ -1,0 +1,1111 @@
+{
+  "source": "/kaggle/input/datasets/abdelrahmanzayed2/drowning-stage3-assets/test_pool.mp4",
+  "frames_processed": 524,
+  "mean_latency_ms": 19.69,
+  "p95_latency_ms": 20.94,
+  "mean_throughput_fps": 53.2,
+  "realtime_capable_30fps": true,
+  "water_roi_polygon": [
+    [
+      0.99,
+      0.01
+    ],
+    [
+      0.99,
+      0.99
+    ],
+    [
+      0.01,
+      0.99
+    ],
+    [
+      0.01,
+      0.01
+    ]
+  ],
+  "submersion_summary": {
+    "raw_bytetrack_ids": 76,
+    "canonical_valid_swimmers": 37,
+    "rejected_noise_tracks": 8,
+    "total_events": 54,
+    "swimmers": [
+      {
+        "canonical_id": 1,
+        "merged_raw_ids": [
+          1,
+          31,
+          9,
+          41
+        ],
+        "first_seen_sec": 0.0,
+        "last_seen_sec": 17.433,
+        "visible_frames": 482,
+        "drown_frames": 0,
+        "final_status": "ACTIVE",
+        "disappear_reason": "NONE",
+        "submersion_episodes": 1,
+        "max_submerged_sec": 2.233,
+        "peak_drown_ema": 0.0,
+        "final_risk_score": 0.0319
+      },
+      {
+        "canonical_id": 2,
+        "merged_raw_ids": [
+          2
+        ],
+        "first_seen_sec": 0.0,
+        "last_seen_sec": 2.9,
+        "visible_frames": 88,
+        "drown_frames": 0,
+        "final_status": "EXITED",
+        "disappear_reason": "EXITED",
+        "submersion_episodes": 0,
+        "max_submerged_sec": 0.0,
+        "peak_drown_ema": 0.0,
+        "final_risk_score": 0.0
+      },
+      {
+        "canonical_id": 3,
+        "merged_raw_ids": [
+          3,
+          46,
+          63
+        ],
+        "first_seen_sec": 0.0,
+        "last_seen_sec": 14.2,
+        "visible_frames": 338,
+        "drown_frames": 14,
+        "final_status": "EXITED",
+        "disappear_reason": "EXITED",
+        "submersion_episodes": 0,
+        "max_submerged_sec": 0.0,
+        "peak_drown_ema": 0.0,
+        "final_risk_score": 0.0
+      },
+      {
+        "canonical_id": 4,
+        "merged_raw_ids": [
+          4,
+          65
+        ],
+        "first_seen_sec": 0.0,
+        "last_seen_sec": 17.433,
+        "visible_frames": 415,
+        "drown_frames": 0,
+        "final_status": "ACTIVE",
+        "disappear_reason": "NONE",
+        "submersion_episodes": 1,
+        "max_submerged_sec": 0.067,
+        "peak_drown_ema": 0.0,
+        "final_risk_score": 0.0078
+      },
+      {
+        "canonical_id": 5,
+        "merged_raw_ids": [
+          5,
+          26
+        ],
+        "first_seen_sec": 0.0,
+        "last_seen_sec": 16.6,
+        "visible_frames": 489,
+        "drown_frames": 0,
+        "final_status": "EXITED",
+        "disappear_reason": "EXITED",
+        "submersion_episodes": 1,
+        "max_submerged_sec": 0.2,
+        "peak_drown_ema": 0.0,
+        "final_risk_score": 0.0
+      },
+      {
+        "canonical_id": 6,
+        "merged_raw_ids": [
+          6
+        ],
+        "first_seen_sec": 0.0,
+        "last_seen_sec": 4.4,
+        "visible_frames": 133,
+        "drown_frames": 0,
+        "final_status": "EXITED",
+        "disappear_reason": "EXITED",
+        "submersion_episodes": 0,
+        "max_submerged_sec": 0.0,
+        "peak_drown_ema": 0.0,
+        "final_risk_score": 0.0
+      },
+      {
+        "canonical_id": 7,
+        "merged_raw_ids": [
+          7,
+          39
+        ],
+        "first_seen_sec": 0.0,
+        "last_seen_sec": 17.433,
+        "visible_frames": 495,
+        "drown_frames": 0,
+        "final_status": "ACTIVE",
+        "disappear_reason": "NONE",
+        "submersion_episodes": 1,
+        "max_submerged_sec": 0.033,
+        "peak_drown_ema": 0.0,
+        "final_risk_score": 0.0017
+      },
+      {
+        "canonical_id": 9,
+        "merged_raw_ids": [
+          9,
+          32
+        ],
+        "first_seen_sec": 0.0,
+        "last_seen_sec": 15.133,
+        "visible_frames": 390,
+        "drown_frames": 30,
+        "final_status": "EXITED",
+        "disappear_reason": "EXITED",
+        "submersion_episodes": 4,
+        "max_submerged_sec": 1.6,
+        "peak_drown_ema": 0.0,
+        "final_risk_score": 0.0
+      },
+      {
+        "canonical_id": 13,
+        "merged_raw_ids": [
+          13,
+          22,
+          9,
+          7,
+          44,
+          48,
+          56,
+          75
+        ],
+        "first_seen_sec": 0.7,
+        "last_seen_sec": 16.3,
+        "visible_frames": 301,
+        "drown_frames": 1,
+        "final_status": "EXITED",
+        "disappear_reason": "EXITED",
+        "submersion_episodes": 7,
+        "max_submerged_sec": 2.367,
+        "peak_drown_ema": 0.0,
+        "final_risk_score": 0.0
+      },
+      {
+        "canonical_id": 14,
+        "merged_raw_ids": [
+          14
+        ],
+        "first_seen_sec": 0.9,
+        "last_seen_sec": 3.733,
+        "visible_frames": 70,
+        "drown_frames": 0,
+        "final_status": "EXITED",
+        "disappear_reason": "EXITED",
+        "submersion_episodes": 0,
+        "max_submerged_sec": 0.0,
+        "peak_drown_ema": 0.0,
+        "final_risk_score": 0.0
+      },
+      {
+        "canonical_id": 15,
+        "merged_raw_ids": [
+          15,
+          33,
+          46,
+          54,
+          60
+        ],
+        "first_seen_sec": 0.967,
+        "last_seen_sec": 13.533,
+        "visible_frames": 297,
+        "drown_frames": 0,
+        "final_status": "SUBMERGED_NORMAL",
+        "disappear_reason": "OCCLUSION_ESCALATED_TO_SUBMERSION",
+        "submersion_episodes": 7,
+        "max_submerged_sec": 3.867,
+        "peak_drown_ema": 0.0,
+        "final_risk_score": 0.3565
+      },
+      {
+        "canonical_id": 16,
+        "merged_raw_ids": [
+          16,
+          25,
+          38
+        ],
+        "first_seen_sec": 1.1,
+        "last_seen_sec": 5.667,
+        "visible_frames": 91,
+        "drown_frames": 0,
+        "final_status": "EXITED",
+        "disappear_reason": "EXITED",
+        "submersion_episodes": 1,
+        "max_submerged_sec": 1.867,
+        "peak_drown_ema": 0.0,
+        "final_risk_score": 0.0
+      },
+      {
+        "canonical_id": 17,
+        "merged_raw_ids": [
+          17,
+          19,
+          59,
+          73,
+          91
+        ],
+        "first_seen_sec": 1.233,
+        "last_seen_sec": 17.433,
+        "visible_frames": 426,
+        "drown_frames": 0,
+        "final_status": "ACTIVE",
+        "disappear_reason": "NONE",
+        "submersion_episodes": 3,
+        "max_submerged_sec": 0.767,
+        "peak_drown_ema": 0.0,
+        "final_risk_score": 0.0003
+      },
+      {
+        "canonical_id": 19,
+        "merged_raw_ids": [
+          20,
+          24,
+          51,
+          54,
+          63,
+          90
+        ],
+        "first_seen_sec": 1.967,
+        "last_seen_sec": 15.333,
+        "visible_frames": 252,
+        "drown_frames": 11,
+        "final_status": "EXITED",
+        "disappear_reason": "EXITED",
+        "submersion_episodes": 5,
+        "max_submerged_sec": 2.833,
+        "peak_drown_ema": 0.314,
+        "final_risk_score": 0.0
+      },
+      {
+        "canonical_id": 20,
+        "merged_raw_ids": [
+          21,
+          1,
+          42,
+          61
+        ],
+        "first_seen_sec": 2.2,
+        "last_seen_sec": 15.833,
+        "visible_frames": 267,
+        "drown_frames": 0,
+        "final_status": "EXITED",
+        "disappear_reason": "EXITED",
+        "submersion_episodes": 1,
+        "max_submerged_sec": 2.967,
+        "peak_drown_ema": 0.0,
+        "final_risk_score": 0.0
+      },
+      {
+        "canonical_id": 21,
+        "merged_raw_ids": [
+          23
+        ],
+        "first_seen_sec": 2.667,
+        "last_seen_sec": 5.733,
+        "visible_frames": 57,
+        "drown_frames": 0,
+        "final_status": "EXITED",
+        "disappear_reason": "EXITED",
+        "submersion_episodes": 0,
+        "max_submerged_sec": 0.0,
+        "peak_drown_ema": 0.0,
+        "final_risk_score": 0.0
+      },
+      {
+        "canonical_id": 22,
+        "merged_raw_ids": [
+          16
+        ],
+        "first_seen_sec": 3.0,
+        "last_seen_sec": 7.0,
+        "visible_frames": 75,
+        "drown_frames": 0,
+        "final_status": "EXITED",
+        "disappear_reason": "EXITED",
+        "submersion_episodes": 0,
+        "max_submerged_sec": 0.0,
+        "peak_drown_ema": 0.0,
+        "final_risk_score": 0.0
+      },
+      {
+        "canonical_id": 23,
+        "merged_raw_ids": [
+          5,
+          63,
+          66,
+          75,
+          80
+        ],
+        "first_seen_sec": 3.067,
+        "last_seen_sec": 17.167,
+        "visible_frames": 281,
+        "drown_frames": 1,
+        "final_status": "SUBMERGED_NORMAL",
+        "disappear_reason": "OCCLUSION_ESCALATED_TO_SUBMERSION",
+        "submersion_episodes": 2,
+        "max_submerged_sec": 3.9,
+        "peak_drown_ema": 0.0,
+        "final_risk_score": 0.1654
+      },
+      {
+        "canonical_id": 26,
+        "merged_raw_ids": [
+          29
+        ],
+        "first_seen_sec": 3.6,
+        "last_seen_sec": 5.433,
+        "visible_frames": 39,
+        "drown_frames": 0,
+        "final_status": "EXITED",
+        "disappear_reason": "EXITED",
+        "submersion_episodes": 0,
+        "max_submerged_sec": 0.0,
+        "peak_drown_ema": 0.0,
+        "final_risk_score": 0.0
+      },
+      {
+        "canonical_id": 27,
+        "merged_raw_ids": [
+          31
+        ],
+        "first_seen_sec": 4.1,
+        "last_seen_sec": 7.667,
+        "visible_frames": 94,
+        "drown_frames": 0,
+        "final_status": "EXITED",
+        "disappear_reason": "EXITED",
+        "submersion_episodes": 0,
+        "max_submerged_sec": 0.0,
+        "peak_drown_ema": 0.0,
+        "final_risk_score": 0.0
+      },
+      {
+        "canonical_id": 28,
+        "merged_raw_ids": [
+          43,
+          47,
+          58,
+          73,
+          106
+        ],
+        "first_seen_sec": 5.667,
+        "last_seen_sec": 17.433,
+        "visible_frames": 190,
+        "drown_frames": 9,
+        "final_status": "SUBMERGED_NORMAL",
+        "disappear_reason": "OCCLUSION_ESCALATED_TO_SUBMERSION",
+        "submersion_episodes": 3,
+        "max_submerged_sec": 4.2,
+        "peak_drown_ema": 0.0,
+        "final_risk_score": 0.1445
+      },
+      {
+        "canonical_id": 29,
+        "merged_raw_ids": [
+          50,
+          60,
+          67,
+          85
+        ],
+        "first_seen_sec": 7.133,
+        "last_seen_sec": 17.433,
+        "visible_frames": 192,
+        "drown_frames": 0,
+        "final_status": "ACTIVE",
+        "disappear_reason": "NONE",
+        "submersion_episodes": 0,
+        "max_submerged_sec": 0.0,
+        "peak_drown_ema": 0.0,
+        "final_risk_score": 0.0785
+      },
+      {
+        "canonical_id": 30,
+        "merged_raw_ids": [
+          60,
+          79,
+          58,
+          96
+        ],
+        "first_seen_sec": 11.167,
+        "last_seen_sec": 16.467,
+        "visible_frames": 76,
+        "drown_frames": 0,
+        "final_status": "EXITED",
+        "disappear_reason": "EXITED",
+        "submersion_episodes": 0,
+        "max_submerged_sec": 0.0,
+        "peak_drown_ema": 0.0,
+        "final_risk_score": 0.0
+      },
+      {
+        "canonical_id": 31,
+        "merged_raw_ids": [
+          50,
+          87,
+          104
+        ],
+        "first_seen_sec": 12.133,
+        "last_seen_sec": 17.3,
+        "visible_frames": 82,
+        "drown_frames": 0,
+        "final_status": "EXITED",
+        "disappear_reason": "EXITED",
+        "submersion_episodes": 1,
+        "max_submerged_sec": 2.133,
+        "peak_drown_ema": 0.0,
+        "final_risk_score": 0.0
+      },
+      {
+        "canonical_id": 32,
+        "merged_raw_ids": [
+          74
+        ],
+        "first_seen_sec": 12.567,
+        "last_seen_sec": 17.367,
+        "visible_frames": 130,
+        "drown_frames": 0,
+        "final_status": "OCCLUDED",
+        "disappear_reason": "OCCLUDED_BY_1",
+        "submersion_episodes": 1,
+        "max_submerged_sec": 0.567,
+        "peak_drown_ema": 0.0,
+        "final_risk_score": 0.0
+      },
+      {
+        "canonical_id": 33,
+        "merged_raw_ids": [
+          76
+        ],
+        "first_seen_sec": 12.6,
+        "last_seen_sec": 17.433,
+        "visible_frames": 120,
+        "drown_frames": 0,
+        "final_status": "SUBMERGED_NORMAL",
+        "disappear_reason": "OCCLUSION_ESCALATED_TO_SUBMERSION",
+        "submersion_episodes": 2,
+        "max_submerged_sec": 0.533,
+        "peak_drown_ema": 0.0,
+        "final_risk_score": 0.0357
+      },
+      {
+        "canonical_id": 34,
+        "merged_raw_ids": [
+          77
+        ],
+        "first_seen_sec": 12.7,
+        "last_seen_sec": 15.333,
+        "visible_frames": 68,
+        "drown_frames": 0,
+        "final_status": "EXITED",
+        "disappear_reason": "EXITED",
+        "submersion_episodes": 0,
+        "max_submerged_sec": 0.0,
+        "peak_drown_ema": 0.0,
+        "final_risk_score": 0.0
+      },
+      {
+        "canonical_id": 35,
+        "merged_raw_ids": [
+          78,
+          100
+        ],
+        "first_seen_sec": 12.8,
+        "last_seen_sec": 17.433,
+        "visible_frames": 134,
+        "drown_frames": 0,
+        "final_status": "ACTIVE",
+        "disappear_reason": "NONE",
+        "submersion_episodes": 2,
+        "max_submerged_sec": 0.133,
+        "peak_drown_ema": 0.0,
+        "final_risk_score": 0.0032
+      },
+      {
+        "canonical_id": 36,
+        "merged_raw_ids": [
+          20
+        ],
+        "first_seen_sec": 13.033,
+        "last_seen_sec": 14.467,
+        "visible_frames": 31,
+        "drown_frames": 0,
+        "final_status": "EXITED",
+        "disappear_reason": "EXITED",
+        "submersion_episodes": 0,
+        "max_submerged_sec": 0.0,
+        "peak_drown_ema": 0.0,
+        "final_risk_score": 0.0
+      },
+      {
+        "canonical_id": 37,
+        "merged_raw_ids": [
+          75
+        ],
+        "first_seen_sec": 13.967,
+        "last_seen_sec": 15.667,
+        "visible_frames": 37,
+        "drown_frames": 0,
+        "final_status": "SUBMERGED_NORMAL",
+        "disappear_reason": "OCCLUSION_ESCALATED_TO_SUBMERSION",
+        "submersion_episodes": 1,
+        "max_submerged_sec": 2.3,
+        "peak_drown_ema": 0.0,
+        "final_risk_score": 0.2197
+      },
+      {
+        "canonical_id": 38,
+        "merged_raw_ids": [
+          82
+        ],
+        "first_seen_sec": 14.1,
+        "last_seen_sec": 17.433,
+        "visible_frames": 100,
+        "drown_frames": 0,
+        "final_status": "ACTIVE",
+        "disappear_reason": "NONE",
+        "submersion_episodes": 0,
+        "max_submerged_sec": 0.0,
+        "peak_drown_ema": 0.0,
+        "final_risk_score": 0.0136
+      },
+      {
+        "canonical_id": 39,
+        "merged_raw_ids": [
+          84
+        ],
+        "first_seen_sec": 14.133,
+        "last_seen_sec": 17.433,
+        "visible_frames": 63,
+        "drown_frames": 17,
+        "final_status": "ACTIVE",
+        "disappear_reason": "NONE",
+        "submersion_episodes": 1,
+        "max_submerged_sec": 1.1,
+        "peak_drown_ema": 0.037,
+        "final_risk_score": 0.0277
+      },
+      {
+        "canonical_id": 40,
+        "merged_raw_ids": [
+          86
+        ],
+        "first_seen_sec": 14.3,
+        "last_seen_sec": 16.133,
+        "visible_frames": 56,
+        "drown_frames": 3,
+        "final_status": "EXITED",
+        "disappear_reason": "EXITED",
+        "submersion_episodes": 0,
+        "max_submerged_sec": 0.0,
+        "peak_drown_ema": 0.012,
+        "final_risk_score": 0.0
+      },
+      {
+        "canonical_id": 41,
+        "merged_raw_ids": [
+          89
+        ],
+        "first_seen_sec": 14.833,
+        "last_seen_sec": 15.8,
+        "visible_frames": 30,
+        "drown_frames": 0,
+        "final_status": "SUBMERGED_NORMAL",
+        "disappear_reason": "OCCLUSION_ESCALATED_TO_SUBMERSION",
+        "submersion_episodes": 1,
+        "max_submerged_sec": 1.6,
+        "peak_drown_ema": 0.0,
+        "final_risk_score": 0.2243
+      },
+      {
+        "canonical_id": 42,
+        "merged_raw_ids": [
+          92
+        ],
+        "first_seen_sec": 15.233,
+        "last_seen_sec": 17.433,
+        "visible_frames": 67,
+        "drown_frames": 0,
+        "final_status": "ACTIVE",
+        "disappear_reason": "NONE",
+        "submersion_episodes": 0,
+        "max_submerged_sec": 0.0,
+        "peak_drown_ema": 0.0,
+        "final_risk_score": 0.0068
+      },
+      {
+        "canonical_id": 43,
+        "merged_raw_ids": [
+          94
+        ],
+        "first_seen_sec": 15.433,
+        "last_seen_sec": 17.333,
+        "visible_frames": 58,
+        "drown_frames": 3,
+        "final_status": "EXITED",
+        "disappear_reason": "EXITED",
+        "submersion_episodes": 0,
+        "max_submerged_sec": 0.0,
+        "peak_drown_ema": 0.027,
+        "final_risk_score": 0.0
+      },
+      {
+        "canonical_id": 44,
+        "merged_raw_ids": [
+          99
+        ],
+        "first_seen_sec": 15.833,
+        "last_seen_sec": 17.433,
+        "visible_frames": 49,
+        "drown_frames": 0,
+        "final_status": "ACTIVE",
+        "disappear_reason": "NONE",
+        "submersion_episodes": 0,
+        "max_submerged_sec": 0.0,
+        "peak_drown_ema": 0.0,
+        "final_risk_score": 0.0071
+      }
+    ]
+  },
+  "events": [
+    {
+      "event_type": "SUBMERSION_START",
+      "canonical_id": 19,
+      "frame_idx": 75,
+      "timestamp_sec": 2.5,
+      "submerged_duration_sec": 0.0,
+      "details": "Swimmer #19 submerged inside pool (drown_prior=0.00)."
+    },
+    {
+      "event_type": "BOUNDARY_EXIT",
+      "canonical_id": 14,
+      "frame_idx": 83,
+      "timestamp_sec": 2.767,
+      "submerged_duration_sec": 0.0,
+      "details": "Swimmer #14 exited frame boundary."
+    },
+    {
+      "event_type": "SUBMERSION_START",
+      "canonical_id": 16,
+      "frame_idx": 83,
+      "timestamp_sec": 2.767,
+      "submerged_duration_sec": 0.0,
+      "details": "Swimmer #16 submerged inside pool (drown_prior=0.00)."
+    },
+    {
+      "event_type": "BOUNDARY_EXIT",
+      "canonical_id": 2,
+      "frame_idx": 88,
+      "timestamp_sec": 2.933,
+      "submerged_duration_sec": 0.0,
+      "details": "Swimmer #2 exited frame boundary."
+    },
+    {
+      "event_type": "SUBMERSION_START",
+      "canonical_id": 19,
+      "frame_idx": 101,
+      "timestamp_sec": 3.367,
+      "submerged_duration_sec": 0.0,
+      "details": "Swimmer #19 submerged inside pool (drown_prior=0.00)."
+    },
+    {
+      "event_type": "BOUNDARY_EXIT",
+      "canonical_id": 21,
+      "frame_idx": 127,
+      "timestamp_sec": 4.233,
+      "submerged_duration_sec": 0.0,
+      "details": "Swimmer #21 exited frame boundary."
+    },
+    {
+      "event_type": "BOUNDARY_EXIT",
+      "canonical_id": 6,
+      "frame_idx": 133,
+      "timestamp_sec": 4.433,
+      "submerged_duration_sec": 0.0,
+      "details": "Swimmer #6 exited frame boundary."
+    },
+    {
+      "event_type": "SURFACED_RECOVERY",
+      "canonical_id": 15,
+      "frame_idx": 137,
+      "timestamp_sec": 4.567,
+      "submerged_duration_sec": 1.8,
+      "details": "Swimmer #15 confirmed surfaced after 1.80s underwater."
+    },
+    {
+      "event_type": "SURFACED_RECOVERY",
+      "canonical_id": 9,
+      "frame_idx": 144,
+      "timestamp_sec": 4.8,
+      "submerged_duration_sec": 1.6,
+      "details": "Swimmer #9 confirmed surfaced after 1.60s underwater."
+    },
+    {
+      "event_type": "SURFACED_RECOVERY",
+      "canonical_id": 16,
+      "frame_idx": 152,
+      "timestamp_sec": 5.067,
+      "submerged_duration_sec": 1.867,
+      "details": "Swimmer #16 confirmed surfaced after 1.87s underwater."
+    },
+    {
+      "event_type": "BOUNDARY_EXIT",
+      "canonical_id": 26,
+      "frame_idx": 153,
+      "timestamp_sec": 5.1,
+      "submerged_duration_sec": 0.0,
+      "details": "Swimmer #26 exited frame boundary."
+    },
+    {
+      "event_type": "SURFACED_RECOVERY",
+      "canonical_id": 19,
+      "frame_idx": 155,
+      "timestamp_sec": 5.167,
+      "submerged_duration_sec": 1.367,
+      "details": "Swimmer #19 confirmed surfaced after 1.37s underwater."
+    },
+    {
+      "event_type": "BOUNDARY_EXIT",
+      "canonical_id": 5,
+      "frame_idx": 158,
+      "timestamp_sec": 5.267,
+      "submerged_duration_sec": 0.0,
+      "details": "Swimmer #5 exited frame boundary."
+    },
+    {
+      "event_type": "SURFACED_RECOVERY",
+      "canonical_id": 1,
+      "frame_idx": 160,
+      "timestamp_sec": 5.333,
+      "submerged_duration_sec": 2.233,
+      "details": "Swimmer #1 confirmed surfaced after 2.23s underwater."
+    },
+    {
+      "event_type": "SUBMERSION_START",
+      "canonical_id": 15,
+      "frame_idx": 162,
+      "timestamp_sec": 5.4,
+      "submerged_duration_sec": 0.0,
+      "details": "Swimmer #15 submerged inside pool (drown_prior=0.00)."
+    },
+    {
+      "event_type": "SUBMERSION_START",
+      "canonical_id": 19,
+      "frame_idx": 170,
+      "timestamp_sec": 5.667,
+      "submerged_duration_sec": 0.0,
+      "details": "Swimmer #19 submerged inside pool (drown_prior=0.00)."
+    },
+    {
+      "event_type": "BOUNDARY_EXIT",
+      "canonical_id": 16,
+      "frame_idx": 171,
+      "timestamp_sec": 5.7,
+      "submerged_duration_sec": 0.0,
+      "details": "Swimmer #16 exited frame boundary."
+    },
+    {
+      "event_type": "BOUNDARY_EXIT",
+      "canonical_id": 22,
+      "frame_idx": 188,
+      "timestamp_sec": 6.267,
+      "submerged_duration_sec": 0.0,
+      "details": "Swimmer #22 exited frame boundary."
+    },
+    {
+      "event_type": "SUBMERSION_START",
+      "canonical_id": 9,
+      "frame_idx": 200,
+      "timestamp_sec": 6.667,
+      "submerged_duration_sec": 0.0,
+      "details": "Swimmer #9 submerged inside pool (drown_prior=0.81)."
+    },
+    {
+      "event_type": "BOUNDARY_EXIT",
+      "canonical_id": 22,
+      "frame_idx": 211,
+      "timestamp_sec": 7.033,
+      "submerged_duration_sec": 0.0,
+      "details": "Swimmer #22 exited frame boundary."
+    },
+    {
+      "event_type": "SURFACED_RECOVERY",
+      "canonical_id": 20,
+      "frame_idx": 214,
+      "timestamp_sec": 7.133,
+      "submerged_duration_sec": 2.967,
+      "details": "Swimmer #20 confirmed surfaced after 2.97s underwater."
+    },
+    {
+      "event_type": "BOUNDARY_EXIT",
+      "canonical_id": 27,
+      "frame_idx": 231,
+      "timestamp_sec": 7.7,
+      "submerged_duration_sec": 0.0,
+      "details": "Swimmer #27 exited frame boundary."
+    },
+    {
+      "event_type": "BOUNDARY_EXIT",
+      "canonical_id": 20,
+      "frame_idx": 246,
+      "timestamp_sec": 8.2,
+      "submerged_duration_sec": 0.0,
+      "details": "Swimmer #20 exited frame boundary."
+    },
+    {
+      "event_type": "BOUNDARY_EXIT",
+      "canonical_id": 4,
+      "frame_idx": 247,
+      "timestamp_sec": 8.233,
+      "submerged_duration_sec": 0.0,
+      "details": "Swimmer #4 exited frame boundary."
+    },
+    {
+      "event_type": "SURFACED_RECOVERY",
+      "canonical_id": 19,
+      "frame_idx": 253,
+      "timestamp_sec": 8.433,
+      "submerged_duration_sec": 1.033,
+      "details": "Swimmer #19 confirmed surfaced after 1.03s underwater."
+    },
+    {
+      "event_type": "BOUNDARY_EXIT",
+      "canonical_id": 3,
+      "frame_idx": 254,
+      "timestamp_sec": 8.467,
+      "submerged_duration_sec": 0.0,
+      "details": "Swimmer #3 exited frame boundary."
+    },
+    {
+      "event_type": "SURFACED_RECOVERY",
+      "canonical_id": 13,
+      "frame_idx": 306,
+      "timestamp_sec": 10.2,
+      "submerged_duration_sec": 2.367,
+      "details": "Swimmer #13 confirmed surfaced after 2.37s underwater."
+    },
+    {
+      "event_type": "SURFACED_RECOVERY",
+      "canonical_id": 28,
+      "frame_idx": 319,
+      "timestamp_sec": 10.633,
+      "submerged_duration_sec": 4.2,
+      "details": "Swimmer #28 confirmed surfaced after 4.20s underwater."
+    },
+    {
+      "event_type": "BOUNDARY_EXIT",
+      "canonical_id": 29,
+      "frame_idx": 330,
+      "timestamp_sec": 11.0,
+      "submerged_duration_sec": 0.0,
+      "details": "Swimmer #29 exited frame boundary."
+    },
+    {
+      "event_type": "BOUNDARY_EXIT",
+      "canonical_id": 5,
+      "frame_idx": 360,
+      "timestamp_sec": 12.0,
+      "submerged_duration_sec": 0.0,
+      "details": "Swimmer #5 exited frame boundary."
+    },
+    {
+      "event_type": "SUBMERSION_START",
+      "canonical_id": 13,
+      "frame_idx": 365,
+      "timestamp_sec": 12.167,
+      "submerged_duration_sec": 0.0,
+      "details": "Swimmer #13 submerged inside pool (drown_prior=0.00)."
+    },
+    {
+      "event_type": "SUBMERSION_START",
+      "canonical_id": 4,
+      "frame_idx": 366,
+      "timestamp_sec": 12.2,
+      "submerged_duration_sec": 0.0,
+      "details": "Swimmer #4 submerged inside pool (drown_prior=0.00)."
+    },
+    {
+      "event_type": "SURFACED_RECOVERY",
+      "canonical_id": 19,
+      "frame_idx": 375,
+      "timestamp_sec": 12.5,
+      "submerged_duration_sec": 2.833,
+      "details": "Swimmer #19 confirmed surfaced after 2.83s underwater."
+    },
+    {
+      "event_type": "BOUNDARY_EXIT",
+      "canonical_id": 30,
+      "frame_idx": 375,
+      "timestamp_sec": 12.5,
+      "submerged_duration_sec": 0.0,
+      "details": "Swimmer #30 exited frame boundary."
+    },
+    {
+      "event_type": "BOUNDARY_EXIT",
+      "canonical_id": 33,
+      "frame_idx": 399,
+      "timestamp_sec": 13.3,
+      "submerged_duration_sec": 0.0,
+      "details": "Swimmer #33 exited frame boundary."
+    },
+    {
+      "event_type": "SUBMERSION_START",
+      "canonical_id": 9,
+      "frame_idx": 405,
+      "timestamp_sec": 13.5,
+      "submerged_duration_sec": 0.0,
+      "details": "Swimmer #9 submerged inside pool (drown_prior=0.00)."
+    },
+    {
+      "event_type": "BOUNDARY_EXIT",
+      "canonical_id": 19,
+      "frame_idx": 414,
+      "timestamp_sec": 13.8,
+      "submerged_duration_sec": 0.0,
+      "details": "Swimmer #19 exited frame boundary."
+    },
+    {
+      "event_type": "SURFACED_RECOVERY",
+      "canonical_id": 23,
+      "frame_idx": 419,
+      "timestamp_sec": 13.967,
+      "submerged_duration_sec": 3.9,
+      "details": "Swimmer #23 confirmed surfaced after 3.90s underwater."
+    },
+    {
+      "event_type": "SURFACED_RECOVERY",
+      "canonical_id": 13,
+      "frame_idx": 423,
+      "timestamp_sec": 14.1,
+      "submerged_duration_sec": 1.5,
+      "details": "Swimmer #13 confirmed surfaced after 1.50s underwater."
+    },
+    {
+      "event_type": "BOUNDARY_EXIT",
+      "canonical_id": 29,
+      "frame_idx": 426,
+      "timestamp_sec": 14.2,
+      "submerged_duration_sec": 0.0,
+      "details": "Swimmer #29 exited frame boundary."
+    },
+    {
+      "event_type": "BOUNDARY_EXIT",
+      "canonical_id": 3,
+      "frame_idx": 427,
+      "timestamp_sec": 14.233,
+      "submerged_duration_sec": 0.0,
+      "details": "Swimmer #3 exited frame boundary."
+    },
+    {
+      "event_type": "SUBMERSION_START",
+      "canonical_id": 13,
+      "frame_idx": 427,
+      "timestamp_sec": 14.233,
+      "submerged_duration_sec": 0.0,
+      "details": "Swimmer #13 submerged inside pool (drown_prior=0.00)."
+    },
+    {
+      "event_type": "BOUNDARY_EXIT",
+      "canonical_id": 36,
+      "frame_idx": 435,
+      "timestamp_sec": 14.5,
+      "submerged_duration_sec": 0.0,
+      "details": "Swimmer #36 exited frame boundary."
+    },
+    {
+      "event_type": "BOUNDARY_EXIT",
+      "canonical_id": 9,
+      "frame_idx": 455,
+      "timestamp_sec": 15.167,
+      "submerged_duration_sec": 0.0,
+      "details": "Swimmer #9 exited frame boundary."
+    },
+    {
+      "event_type": "SURFACED_RECOVERY",
+      "canonical_id": 31,
+      "frame_idx": 460,
+      "timestamp_sec": 15.333,
+      "submerged_duration_sec": 2.133,
+      "details": "Swimmer #31 confirmed surfaced after 2.13s underwater."
+    },
+    {
+      "event_type": "BOUNDARY_EXIT",
+      "canonical_id": 34,
+      "frame_idx": 461,
+      "timestamp_sec": 15.367,
+      "submerged_duration_sec": 0.0,
+      "details": "Swimmer #34 exited frame boundary."
+    },
+    {
+      "event_type": "BOUNDARY_EXIT",
+      "canonical_id": 20,
+      "frame_idx": 464,
+      "timestamp_sec": 15.467,
+      "submerged_duration_sec": 0.0,
+      "details": "Swimmer #20 exited frame boundary."
+    },
+    {
+      "event_type": "SUBMERSION_START",
+      "canonical_id": 39,
+      "frame_idx": 475,
+      "timestamp_sec": 15.833,
+      "submerged_duration_sec": 0.0,
+      "details": "Swimmer #39 submerged inside pool (drown_prior=0.53)."
+    },
+    {
+      "event_type": "BOUNDARY_EXIT",
+      "canonical_id": 31,
+      "frame_idx": 482,
+      "timestamp_sec": 16.067,
+      "submerged_duration_sec": 0.0,
+      "details": "Swimmer #31 exited frame boundary."
+    },
+    {
+      "event_type": "BOUNDARY_EXIT",
+      "canonical_id": 40,
+      "frame_idx": 485,
+      "timestamp_sec": 16.167,
+      "submerged_duration_sec": 0.0,
+      "details": "Swimmer #40 exited frame boundary."
+    },
+    {
+      "event_type": "BOUNDARY_EXIT",
+      "canonical_id": 13,
+      "frame_idx": 490,
+      "timestamp_sec": 16.333,
+      "submerged_duration_sec": 0.0,
+      "details": "Swimmer #13 exited frame boundary."
+    },
+    {
+      "event_type": "BOUNDARY_EXIT",
+      "canonical_id": 5,
+      "frame_idx": 499,
+      "timestamp_sec": 16.633,
+      "submerged_duration_sec": 0.0,
+      "details": "Swimmer #5 exited frame boundary."
+    },
+    {
+      "event_type": "SURFACED_RECOVERY",
+      "canonical_id": 39,
+      "frame_idx": 521,
+      "timestamp_sec": 17.367,
+      "submerged_duration_sec": 1.1,
+      "details": "Swimmer #39 confirmed surfaced after 1.10s underwater."
+    },
+    {
+      "event_type": "BOUNDARY_EXIT",
+      "canonical_id": 43,
+      "frame_idx": 521,
+      "timestamp_sec": 17.367,
+      "submerged_duration_sec": 0.0,
+      "details": "Swimmer #43 exited frame boundary."
+    }
+  ]
+}
