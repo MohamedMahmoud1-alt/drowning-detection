@@ -1,12 +1,14 @@
 # Real-Time Drowning & Submersion Detection
 
-A computer-vision pipeline that watches pool footage and raises an alarm when a swimmer goes under and does not come back up. It runs on ordinary CCTV or IP-camera streams, on a single GPU, at better than 30 FPS.
+A computer-vision pipeline that turns pool footage into a per-swimmer picture of what is happening over time: who is in the water, who has gone under, how long they have been under, and how the cues around them are moving. It runs on ordinary CCTV or IP-camera streams, on a single GPU, at better than 30 FPS.
+
+> **Research and portfolio prototype — not a safety product.** Real-world alarm performance is unvalidated. On the project's own benchmark clip no alarm of any severity fired, and alarm precision and recall have never been measured. This is not a substitute for lifeguards or for swimmer supervision.
 
 The system is built as four layers that each answer a different question:
 
 1. **Where are the people, and does one of them look like they are drowning?** — a YOLO26n detector with two classes, `swim` and `drown`.
 2. **Is it the same person from frame to frame?** — ByteTrack, re-tuned for pool scenes, plus a canonical-ID layer that merges fragmented tracks and rejects noise.
-3. **How long have they been under, and is the situation getting worse?** — a temporal state machine with hysteresis, pre-submersion cues and a fused risk score.
+3. **How long have they been under, and is the situation getting worse?** — a temporal state machine with hysteresis, pre-submersion cues and a fused risk score, which computes a graded risk level and a stream of timestamped events.
 4. **Does the body movement itself look like distress?** *(optional)* — a VideoMAE clip classifier whose threat probability is fused into the risk score.
 
 ![Per-frame latency and throughput on the 524-frame pool test clip](results/figures/realtime_benchmark_test_pool.png)
@@ -15,14 +17,14 @@ The system is built as four layers that each answer a different question:
 
 ## Results
 
-All figures below are measured from artifacts produced by the project itself, on a single NVIDIA Tesla T4. Nothing here is estimated.
+All figures below are measured from artifacts produced by the project itself, on a single NVIDIA Tesla T4. Nothing here is estimated. The speed figures are one clip on one GPU, not a measure of field effectiveness; the detector figures are a baseline, not a validated model.
 
 | What | Value | Source artifact |
 | --- | --- | --- |
 | Detector | YOLO26n, 2 classes, 2,561,683 parameters, 5.2 MB checkpoint | `results/model_summary.json` |
 | Validation, best epoch (5/10) | P 0.400 · R 0.477 · mAP@50 0.349 · mAP@50-95 0.160 | `results/training_results.csv` |
 | Validation, final epoch (10/10) | P 0.408 · R 0.501 · mAP@50 0.348 · mAP@50-95 0.156 | `results/training_results.csv` |
-| Throughput, 524-frame pool clip at 640 px | 19.7 ms mean / 20.9 ms p95 per frame · 53.2 FPS | `results/realtime_report_test_pool.json` |
+| Throughput, 524-frame pool clip | 19.7 ms mean / 20.9 ms p95 per frame · 53.2 FPS (single T4, model input 640 px, source 1280×720) | `results/realtime_report_test_pool.json` |
 | Tracking on the same clip | 76 raw ByteTrack IDs → 37 canonical swimmers · 8 noise tracks rejected | `results/realtime_report_test_pool.json` |
 | Events on the same clip | 11 submersion starts · 29 boundary exits · 14 recoveries · **0 warnings, 0 critical alarms** | `results/realtime_report_test_pool.json` |
 | Training setup | 10 epochs · 320 px · batch 16 · AdamW · AMP · 54 min | checkpoint metadata |
@@ -89,6 +91,8 @@ The full design, thresholds and event catalogue are in [`docs/ARCHITECTURE.md`](
 │   └── run_demo.py               Command-line demo: video in, annotated video + JSON report out
 ├── configs/
 │   └── pool_bytetrack.yaml       ByteTrack settings tuned for pool scenes
+├── weights/
+│   └── best.pt                   Trained YOLO26n checkpoint (5.2 MB)
 ├── notebooks/
 │   └── computer-vision.ipynb     Colab that builds, runs and benchmarks the pipeline
 ├── results/
@@ -113,6 +117,8 @@ cd drowning-detection
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 ```
+
+The trained checkpoint ships with the repository at [`weights/best.pt`](weights/best.pt) (5.2 MB), so the demo below runs as-is.
 
 
 Put the weights and a video somewhere outside the repository (see [Data and weights](#data-and-weights)) and run:
@@ -142,7 +148,7 @@ for packet in pipe.stream(source="pool_clip.mp4", on_alert=lambda ev: print(ev["
 
 The dataset, the trained weights, the source videos and the raw training runs are **not** in this repository — together they are about 900 MB. `docs/DATA.md` describes the dataset, the label format and where each artifact lives. The short version:
 
-- **Weights** — `best.pt` (5.2 MB, YOLO26n, classes `{0: swim, 1: drown}`). Any YOLO checkpoint with the same two-class head works; pass it with `--weights`.
+- **Weights** — [`weights/best.pt`](weights/best.pt) (5.2 MB, YOLO26n, classes `{0: swim, 1: drown}`) is committed here so the project is runnable straight from a clone. Any YOLO checkpoint with the same two-class head also works; pass it with `--weights`.
 - **Dataset** — 91 clips, 48,070 labelled frames, 99,602 boxes (`swim` 75,096 · `drown` 24,506), in YOLO detection format with a `data.yaml`.
 - **Test clip** — a 524-frame pool sequence used for the benchmark numbers above.
 

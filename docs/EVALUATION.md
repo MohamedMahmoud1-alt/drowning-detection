@@ -51,6 +51,8 @@ That trade is deliberate. A missed swimmer is unrecoverable; a false box is filt
 
 | Measurement | Value |
 | --- | --- |
+| Source | 1280×720, 30 FPS, 524 frames |
+| Model input | 640 px (frames resized to 1280 wide, then letterboxed by the detector) |
 | Frames processed | 524 |
 | Mean latency per frame | 19.69 ms |
 | p95 latency per frame | 20.94 ms |
@@ -61,7 +63,7 @@ Distribution across the 524 frames: median 18.56 ms, minimum 16.67 ms, maximum 4
 
 This is end-to-end per-frame time inside the pipeline loop, not a bare model benchmark: it includes detection, tracking, the temporal state machine and HUD rendering. It excludes video decode, which runs in a separate thread.
 
-Caveat: measured on one GPU with one clip at 1280 px input. It says nothing about CPU-only deployments, and nothing about how the pipeline behaves with 40 simultaneous swimmers instead of the dozen in this clip.
+Caveat: measured on one GPU with one 1280×720 clip, model input 640 px. It says nothing about CPU-only deployments, and nothing about how the pipeline behaves with 40 simultaneous swimmers instead of the dozen in this clip.
 
 ## Size
 

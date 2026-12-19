@@ -4,9 +4,9 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>Drowning &amp; Submersion Detection — real-time pool vision</title>
-<meta name="description" content="A real-time computer-vision pipeline that detects swimmers in distress: YOLO26 detection, pool-tuned ByteTrack tracking and a temporal submersion risk engine. 53 FPS on a single T4." />
+<meta name="description" content="A research prototype for pool safety vision: YOLO26 detection, pool-tuned ByteTrack tracking and a temporal submersion risk engine, with benchmarks measured on a single T4. Real-world alarm performance is unvalidated." />
 <meta property="og:title" content="Real-Time Drowning &amp; Submersion Detection" />
-<meta property="og:description" content="YOLO26 + pool-tuned ByteTrack + a temporal submersion engine. Measured, not estimated." />
+<meta property="og:description" content="A research prototype: YOLO26 + pool-tuned ByteTrack + a temporal submersion engine. Benchmarked on one clip, alarm performance unvalidated." />
 <meta property="og:image" content="/assets/frame_03.jpg" />
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><text y='26' font-size='26'>🌊</text></svg>" />
 <style>
@@ -127,23 +127,29 @@
     <div class="eyebrow">Graduation project · Computer Vision · 2026</div>
     <h1>Drowning is quiet.<br />The detector should not be <span class="accent">frame-blind</span>.</h1>
     <p class="lede">
-      A real-time pipeline that follows every swimmer in a pool, remembers how long each one has been
-      under, and raises a graded alarm when someone does not come back up. YOLO26 detection,
-      pool-tuned ByteTrack tracking, and a temporal risk engine on top — 53 FPS on a single GPU.
+      A real-time pipeline that follows every swimmer in a pool, tracks how long each one has been
+      under, and computes a graded risk level from the cues around them. YOLO26 detection,
+      pool-tuned ByteTrack tracking, and a temporal risk engine on top — 53 FPS on a single T4.
     </p>
     <div class="cta">
       <a class="btn primary" href="https://github.com/MohamedMahmoud1-alt/drowning-detection">View the code →</a>
       <a class="btn" href="https://github.com/MohamedMahmoud1-alt/drowning-detection/blob/main/docs/ARCHITECTURE.md">Architecture doc</a>
       <a class="btn" href="#results">See the measurements</a>
+      <a class="btn" href="https://github.com/MohamedMahmoud1-alt/drowning-detection/blob/main/weights/best.pt">Download weights</a>
+    </div>
+    <div class="note" style="border:1px solid #3A2A1E; background:#141009; border-radius:12px; padding:16px 18px; margin-bottom:6px">
+      <strong style="color:#FFB24D">Research and portfolio prototype — not a safety product.</strong>
+      Real-world alarm performance is unvalidated: on the project's own benchmark clip no alarm of any severity fired,
+      and alarm precision and recall have never been measured. This is not a substitute for lifeguards or swimmer supervision.
     </div>
     <p class="note">
-      Research prototype, not a shipped product. There is no live demo — the clip below is a real render
-      from this pipeline on a public pool video, and every number on this page comes from an artifact in the repository.
+      There is no live demo — the clip below is a real render from this pipeline on a public pool video,
+      and every number on this page comes from an artifact in the repository.
     </p>
 
     <div class="metrics">
-      <div class="metric"><div class="v">53.2 FPS</div><div class="k">throughput, T4</div></div>
-      <div class="metric"><div class="v">19.7 ms</div><div class="k">mean latency / frame</div></div>
+      <div class="metric"><div class="v">53.2 FPS</div><div class="k">throughput, one T4</div></div>
+      <div class="metric"><div class="v">19.7 ms</div><div class="k">mean latency, 640 px input</div></div>
       <div class="metric"><div class="v">2.56 M</div><div class="k">detector parameters</div></div>
       <div class="metric"><div class="v">5.2 MB</div><div class="k">model size</div></div>
     </div>
@@ -238,7 +244,7 @@
 <section id="results">
   <div class="wrap">
     <h2>Results</h2>
-    <p class="sub">Measured on a single NVIDIA Tesla T4, from the artifacts committed in the repository. Where a number is missing, it is because the project never measured it — not because it was rounded up.</p>
+    <p class="sub">Measured on a single NVIDIA Tesla T4, from the artifacts committed in the repository. The speed figures are one clip on one GPU, not a measure of field effectiveness; the detector figures are a baseline, not a validated model. Where a number is missing, it is because the project never measured it — not because it was rounded up.</p>
 
     <figure>
       <img src="assets/realtime_benchmark_test_pool.png" alt="Per-frame latency and throughput on the 524-frame pool test clip" loading="lazy" />
@@ -248,7 +254,7 @@
     <table>
       <thead><tr><th>Measurement</th><th>Value</th><th>Source</th></tr></thead>
       <tbody>
-        <tr><td>Throughput / latency</td><td class="num">53.2 FPS · 19.7 ms mean · 20.9 ms p95</td><td><code>results/realtime_report_test_pool.json</code></td></tr>
+        <tr><td>Throughput / latency</td><td class="num">53.2 FPS · 19.7 ms mean · 20.9 ms p95 <span style="color:var(--muted)">(single T4, model input 640 px, source 1280×720)</span></td><td><code>results/realtime_report_test_pool.json</code></td></tr>
         <tr><td>Detector, validation (best epoch 5)</td><td class="num">P 0.400 · R 0.477 · mAP@50 0.349 · mAP@50-95 0.160</td><td><code>results/training_results.csv</code></td></tr>
         <tr><td>Detector, validation (epoch 10)</td><td class="num">P 0.408 · R 0.501 · mAP@50 0.348 · mAP@50-95 0.156</td><td><code>results/training_results.csv</code></td></tr>
         <tr><td>Training run</td><td class="num">10 epochs · 320 px · batch 16 · AdamW · 54 min</td><td><code>results/model_summary.json</code></td></tr>
