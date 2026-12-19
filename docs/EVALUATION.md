@@ -97,7 +97,18 @@ A 2:1 ratio of raw IDs to real swimmers is the clearest evidence for why the can
 | `CRITICAL_DROWNING_ALARM` | 0 |
 | `SURFACE_DROWNING_WARNING` / `CRITICAL` | 0 |
 
-This matters more than the totals suggest: **no alarm of any severity fired on the benchmark clip.** Every submerged swimmer was back on the surface before the 5 s warning threshold, and no visible swimmer stayed classified as drowning for 2.5 s. The clip exercises tracking and state transitions, not the alarm path. Anyone quoting "54 events" as evidence the system works is quoting exits and recoveries.
+This matters more than the totals suggest: **no alarm of any severity fired on the benchmark clip.** The clip exercises tracking and state transitions, not the alarm path. Anyone quoting "54 events" as evidence the system works is quoting exits and recoveries.
+
+And the clip does not merely miss the thresholds — it misses them by a hair:
+
+| Closest approach to an escalation, per swimmer | Value | Threshold it had to cross |
+| --- | --- | --- |
+| Longest submersion | **4.2 s** | 5.0 s → `SUBMERGED_WARNING` |
+| Highest `drown_ema` reached | **0.314** | 0.35 → "high-risk swimmer" (faster clock) |
+| Frames where the model said `drown` | 89 of 6,563 swimmer-frames (**1.4 %**) | — |
+| Swimmers that ever got a `drown` detection | 9 of 37 | — |
+
+That is the most useful sentence in this document: the whole system ran with roughly 0.8 s and 0.04 of probability between it and its first warning. Nothing here shows the thresholds are wrong — it shows they were never tested, and that the pipeline's behaviour near them is unmeasured.
 
 ## Honest summary
 
