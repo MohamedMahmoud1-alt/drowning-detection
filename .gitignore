@@ -1,0 +1,34 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.ipynb_checkpoints/
+
+# Model weights and datasets (see docs/DATA.md)
+*.pt
+*.pth
+*.onnx
+*.engine
+*.zip
+data/
+datasets/
+yolo_dataset/
+runs/
+training_runs/
+
+# Video and media
+*.mp4
+*.avi
+*.mov
+*.mkv
+*.webm
+
+# Pipeline output
+outputs/
+
+# OS / editor
+.DS_Store
+.vscode/
+.idea/
