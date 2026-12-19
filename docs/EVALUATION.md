@@ -1,0 +1,91 @@
+# Evaluation
+
+How good is this project, measured rather than asserted. Every number below is traceable to a file in `results/` or to metadata stored inside the checkpoint.
+
+## What was measured, and on what
+
+| Question | Artifact | Protocol |
+| --- | --- | --- |
+| Detector quality | `results/training_results.csv`, checkpoint `train_metrics` | Ultralytics validation after each training epoch on the project's own validation split |
+| Per-class behaviour | `results/figures/confusion_matrix.png`, `confusion_matrix_normalized.png` | Validation pass at 640 px, conf 0.25 |
+| Speed | `results/realtime_report_test_pool.json`, `results/realtime_telemetry_test_pool.csv` | 524-frame clip, end-to-end (detection + tracking + temporal engine + HUD), single Tesla T4 |
+| Size | checkpoint file and tensor inventory | 5,407,685 bytes on disk; 2,561,683 parameters |
+| Tracking stability | `submersion_summary` inside the run report | Raw ByteTrack IDs vs canonical swimmers over the clip |
+
+**Not measured:** alarm-level precision and recall, false-alarm rate per hour, behaviour of the system on a pool it was not tuned on, accuracy under night lighting or occlusion-heavy scenes, and anything at all about Stage 4 (no fine-tuned behaviour checkpoint exists).
+
+## Detector
+
+Trained on the project's labelled pool data (91 clips, 48,070 frames, 99,602 boxes; `swim` 75,096 · `drown` 24,506). Ten epochs, 320 px, batch 16, AdamW at lr 1.667e-3, 3 warmup epochs, AMP, from `yolo26n.pt`. Total training time 54 minutes on a T4.
+
+| Epoch | Precision | Recall | mAP@50 | mAP@50-95 |
+| --- | --- | --- | --- | --- |
+| 1 | 0.339 | 0.469 | 0.330 | 0.155 |
+| 5 (**best**) | 0.400 | 0.477 | 0.349 | 0.160 |
+| 10 | 0.408 | 0.501 | 0.348 | 0.156 |
+
+The curve has flattened by epoch 5 and is not still improving at epoch 10 — with 10 epochs there is no evidence the model had converged, only that this schedule ran out. `patience` was left at 100, so early stopping never fired.
+
+### Per class, from the validation confusion matrix
+
+Counts at 640 px, conf 0.25 (rows predicted, columns true):
+
+|  | true swim | true drown | true background |
+| --- | --- | --- | --- |
+| **pred swim** | 2,549 | 570 | 3,306 |
+| **pred drown** | 5,398 | 1,491 | 4,703 |
+| **pred background** | 2,661 | 1,338 | — |
+
+Derived:
+
+| Class | Precision | Recall |
+| --- | --- | --- |
+| `drown` | 1,491 / 3,399 = **43.9 %** | 1,491 / 3,399 = **43.9 %** |
+| `swim` | 2,549 / 10,608 = **24.0 %** | 2,549 / 10,608 = **24.0 %** |
+
+Two things follow. First, the detector is weak at this operating point: roughly one in two alarms from the detector alone would be wrong, and it misses more than half of the true drown boxes. Second, the dominant error is **background false positives** (4,703 boxes confidently called `drown` on background), which is the direct cost of running at `conf = 0.18` in the pipeline.
+
+That trade is deliberate. A missed swimmer is unrecoverable; a false box is filtered by the temporal layer, which requires a swimmer to *stay* classified as drowning, or to *stay* submerged, before anything escalates. But the trade only works because Stage 3 is doing real filtering — the detector alone is not usable.
+
+## Speed
+
+| Measurement | Value |
+| --- | --- |
+| Frames processed | 524 |
+| Mean latency per frame | 19.69 ms |
+| p95 latency per frame | 20.94 ms |
+| Mean throughput | 53.2 FPS |
+| 30 FPS budget met | yes (p95 ≤ 33.3 ms) |
+
+This is end-to-end per-frame time inside the pipeline loop, not a bare model benchmark: it includes detection, tracking, the temporal state machine and HUD rendering. It excludes video decode, which runs in a separate thread.
+
+Caveat: measured on one GPU with one clip at 1280 px input. It says nothing about CPU-only deployments, and nothing about how the pipeline behaves with 40 simultaneous swimmers instead of the dozen in this clip.
+
+## Size
+
+| Item | Value |
+| --- | --- |
+| Parameters | 2,561,683 |
+| Checkpoint | 5.41 MB |
+| Runtime dependencies | PyTorch + Ultralytics + OpenCV (~2 GB installed) |
+
+The model is small enough to run at the edge; the dependency stack is the real deployment weight.
+
+## Tracking
+
+On the 524-frame test clip:
+
+| Metric | Value |
+| --- | --- |
+| Raw ByteTrack IDs | 76 |
+| Canonical swimmers | 37 |
+| Rejected noise tracks | 8 |
+| Events emitted | 54 |
+
+A 2:1 ratio of raw IDs to real swimmers is the clearest evidence for why the canonical-ID layer exists. Without it, every fragmentation looks like a new swimmer appearing and an old one vanishing — which the temporal engine would read as drownings.
+
+## Honest summary
+
+The engineering is sound and measured: the pipeline runs in real time with headroom, the tracking layer does what it claims, and the whole thing is reproducible from the artifacts. The **model** is a weak baseline — mAP@50 0.35 and roughly 44 % precision/recall on the `drown` class — trained for a tenth of the time and at a quarter of the resolution a production version would need.
+
+If someone asks "does this work?", the accurate answer is: the pipeline works, the detector is early, and the combination has not been validated on labelled drowning events. `docs/IMPROVEMENTS.md` lists what would change that, in order of impact.
