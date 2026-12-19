@@ -91,8 +91,6 @@ The full design, thresholds and event catalogue are in [`docs/ARCHITECTURE.md`](
 │   └── run_demo.py               Command-line demo: video in, annotated video + JSON report out
 ├── configs/
 │   └── pool_bytetrack.yaml       ByteTrack settings tuned for pool scenes
-├── weights/
-│   └── best.pt                   Trained YOLO26n checkpoint (5.2 MB)
 ├── notebooks/
 │   └── computer-vision.ipynb     Colab that builds, runs and benchmarks the pipeline
 ├── results/
@@ -118,7 +116,6 @@ python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
-The trained checkpoint ships with the repository at [`weights/best.pt`](weights/best.pt) (5.2 MB), so the demo below runs as-is.
 
 
 Put the weights and a video somewhere outside the repository (see [Data and weights](#data-and-weights)) and run:
@@ -148,7 +145,7 @@ for packet in pipe.stream(source="pool_clip.mp4", on_alert=lambda ev: print(ev["
 
 The dataset, the trained weights, the source videos and the raw training runs are **not** in this repository — together they are about 900 MB. `docs/DATA.md` describes the dataset, the label format and where each artifact lives. The short version:
 
-- **Weights** — [`weights/best.pt`](weights/best.pt) (5.2 MB, YOLO26n, classes `{0: swim, 1: drown}`) is committed here so the project is runnable straight from a clone. Any YOLO checkpoint with the same two-class head also works; pass it with `--weights`.
+- **Weights** — `best.pt` (5.2 MB, YOLO26n, classes `{0: swim, 1: drown}`), kept outside the repository. Any YOLO checkpoint with the same two-class head works; pass it with `--weights`.
 - **Dataset** — 91 clips, 48,070 labelled frames, 99,602 boxes (`swim` 75,096 · `drown` 24,506), in YOLO detection format with a `data.yaml`.
 - **Test clip** — a 524-frame pool sequence used for the benchmark numbers above.
 
