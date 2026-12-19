@@ -114,6 +114,7 @@ python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
+
 Put the weights and a video somewhere outside the repository (see [Data and weights](#data-and-weights)) and run:
 
 ```bash
@@ -167,7 +168,13 @@ Python · PyTorch 2.11 · Ultralytics 8.4 · OpenCV · ByteTrack · (optional) H
 
 Graduation project, New Ismailia National University.
 
-Maintainer: **Mohamed Mahmoud Mohamed Salem** ([@MohamedMahmoud1-alt](https://github.com/MohamedMahmoud1-alt)).
+- Antwan Gamil Fouad
+- Mohamed Mahmoud Mohamed Salem ([@MohamedMahmoud1-alt](https://github.com/MohamedMahmoud1-alt))
+- Ali Khaled Raafat
+- Youssef Samer Hamdy
+- Abdelrahman Gamal Hussein
+
+Per-member roles are not recorded in this repository.
 
 ## License
 
