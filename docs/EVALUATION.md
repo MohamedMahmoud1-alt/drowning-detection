@@ -57,6 +57,8 @@ That trade is deliberate. A missed swimmer is unrecoverable; a false box is filt
 | Mean throughput | 53.2 FPS |
 | 30 FPS budget met | yes (p95 ≤ 33.3 ms) |
 
+Distribution across the 524 frames: median 18.56 ms, minimum 16.67 ms, maximum 424.44 ms. The maximum is frame 0 — the first inference pays for kernel warm-up — and only **2 frames** out of 524 exceeded the 33.3 ms budget. Excluding the first frame, the mean is 18.9 ms.
+
 This is end-to-end per-frame time inside the pipeline loop, not a bare model benchmark: it includes detection, tracking, the temporal state machine and HUD rendering. It excludes video decode, which runs in a separate thread.
 
 Caveat: measured on one GPU with one clip at 1280 px input. It says nothing about CPU-only deployments, and nothing about how the pipeline behaves with 40 simultaneous swimmers instead of the dozen in this clip.
@@ -84,8 +86,21 @@ On the 524-frame test clip:
 
 A 2:1 ratio of raw IDs to real swimmers is the clearest evidence for why the canonical-ID layer exists. Without it, every fragmentation looks like a new swimmer appearing and an old one vanishing — which the temporal engine would read as drownings.
 
+### What the pipeline actually emitted
+
+| Event | Count |
+| --- | --- |
+| `SUBMERSION_START` | 11 |
+| `BOUNDARY_EXIT` | 29 |
+| `SURFACED_RECOVERY` | 14 |
+| `SUBMERSION_WARNING` | 0 |
+| `CRITICAL_DROWNING_ALARM` | 0 |
+| `SURFACE_DROWNING_WARNING` / `CRITICAL` | 0 |
+
+This matters more than the totals suggest: **no alarm of any severity fired on the benchmark clip.** Every submerged swimmer was back on the surface before the 5 s warning threshold, and no visible swimmer stayed classified as drowning for 2.5 s. The clip exercises tracking and state transitions, not the alarm path. Anyone quoting "54 events" as evidence the system works is quoting exits and recoveries.
+
 ## Honest summary
 
 The engineering is sound and measured: the pipeline runs in real time with headroom, the tracking layer does what it claims, and the whole thing is reproducible from the artifacts. The **model** is a weak baseline — mAP@50 0.35 and roughly 44 % precision/recall on the `drown` class — trained for a tenth of the time and at a quarter of the resolution a production version would need.
 
-If someone asks "does this work?", the accurate answer is: the pipeline works, the detector is early, and the combination has not been validated on labelled drowning events. `docs/IMPROVEMENTS.md` lists what would change that, in order of impact.
+If someone asks "does this work?", the accurate answer is: the pipeline runs, in real time, and tracks swimmers through submersion; the detector is early; the alarm thresholds have never fired on real data; and the combination has not been validated against labelled drowning events. `docs/IMPROVEMENTS.md` lists what would change that, in order of impact.

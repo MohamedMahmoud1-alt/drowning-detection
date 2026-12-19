@@ -23,13 +23,15 @@ All figures below are measured from artifacts produced by the project itself, on
 | Validation, best epoch (5/10) | P 0.400 · R 0.477 · mAP@50 0.349 · mAP@50-95 0.160 | `results/training_results.csv` |
 | Validation, final epoch (10/10) | P 0.408 · R 0.501 · mAP@50 0.348 · mAP@50-95 0.156 | `results/training_results.csv` |
 | Throughput, 524-frame pool clip at 640 px | 19.7 ms mean / 20.9 ms p95 per frame · 53.2 FPS | `results/realtime_report_test_pool.json` |
-| Tracking on the same clip | 76 raw ByteTrack IDs → 37 canonical swimmers · 8 noise tracks rejected · 54 events | `results/realtime_report_test_pool.json` |
+| Tracking on the same clip | 76 raw ByteTrack IDs → 37 canonical swimmers · 8 noise tracks rejected | `results/realtime_report_test_pool.json` |
+| Events on the same clip | 11 submersion starts · 29 boundary exits · 14 recoveries · **0 warnings, 0 critical alarms** | `results/realtime_report_test_pool.json` |
 | Training setup | 10 epochs · 320 px · batch 16 · AdamW · AMP · 54 min | checkpoint metadata |
 
 Two things worth saying plainly:
 
 - **The detector is an early baseline, not a finished model.** Ten epochs at 320 px is enough to prove the pipeline works end to end, not enough to trust the detector on a new pool. `docs/EVALUATION.md` breaks down where it fails and what the failure costs downstream.
 - **There is no held-out test split in the artifacts.** The numbers above are validation numbers on the project's own split. Treat them as an honest baseline, not as a claim of field accuracy.
+- **No alarm ever fired on the benchmark clip.** Nobody stayed under long enough to reach a warning threshold, so the escalation timers are untested outside the clips they were designed against. Alarm precision and recall are unmeasured; `docs/IMPROVEMENTS.md` says what measuring them would take.
 
 ---
 
@@ -98,7 +100,8 @@ The full design, thresholds and event catalogue are in [`docs/ARCHITECTURE.md`](
 ├── docs/
 │   ├── ARCHITECTURE.md           Design, thresholds, event catalogue
 │   ├── EVALUATION.md             How good the model actually is, measured and unpacked
-│   └── DATA.md                   Dataset, labels and how to obtain them
+│   ├── DATA.md                   Dataset, labels and how to obtain them
+│   └── IMPROVEMENTS.md           What to fix next, ordered by impact
 └── requirements.txt
 ```
 
@@ -143,6 +146,8 @@ The dataset, the trained weights, the source videos and the raw training runs ar
 - **Test clip** — a 524-frame pool sequence used for the benchmark numbers above.
 
 ## Evaluation and limitations
+
+`docs/IMPROVEMENTS.md` orders the work that would change these numbers, biggest lever first.
 
 `docs/EVALUATION.md` contains the full measurement: per-class behaviour from the validation confusion matrix, where the detector breaks, what that does to the temporal layer, and which claims in this repository are verified and which are not.
 
