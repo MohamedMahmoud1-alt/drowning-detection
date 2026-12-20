@@ -197,3 +197,39 @@ A fourth, less likely but worse: the detector's own false-positive rate. The
 chain is correct about incidents it is told about; it cannot make a bad detector
 good. A false alarm every ten minutes trains the lifeguard to ignore the button,
 and then none of this matters.
+
+## Follow-up: the independent audit's three findings
+
+The repo audit found three defects on this branch. All three are fixed here rather
+than listed.
+
+**R1, a stray frame object raised instead of returning `None`.** `encode_frame_jpeg`
+read `frame.shape` directly, so `encode_frame_jpeg(object())` raised
+`AttributeError`. The existing test passed only on a machine without OpenCV: the
+one input it checked that reached the shape read was a JPEG `bytes` block, which
+short-circuits before it. On a machine that followed `requirements.txt`, that call
+raised and the suite went red. The encoder now reads `getattr(frame, "shape", None)`
+and returns `None` for anything without a usable shape, and the degenerate
+assertion (`assertEqual(x, "" + x)`, which cannot fail) is replaced with real ones:
+junk input returns `None`, bytes round-trip byte for byte, a frame encodes through
+a stub `cv2`, and a failed `imencode` returns `None`.
+
+**R2, `redacted()` printed the webhook URL in full.** An n8n webhook path is a
+bearer credential: whoever holds the path can post incidents, and `redacted()`
+exists so the settings can be pasted into a log or an issue. Both webhook URLs now
+keep their scheme and host and lose their path (`https://n8n.example/…`).
+
+**R3, `close()` dropped the end of the stream and `flush()` could return early.**
+`close()` set the stop flag before queueing the sentinel, so a backlog queued at
+the end of a stream was abandoned, and the incidents at the end of a run are the
+ones nobody would notice missing. `flush()` polled a `_busy` flag that the worker
+clears between items, so it could return with a payload still in flight. Both now
+follow the pattern `alerts.py` uses: an in-flight counter that `flush()` waits to
+reach zero, the sentinel queued behind the backlog, and the worker handle kept
+while it is still alive, since clearing it would let the next event start a second
+worker on the same queue. `stats()` reports the counter as `pending`.
+
+One environment fix came with R1: the deploy-kit test parses `docker-compose.yml`
+with PyYAML, which is not in `requirements.txt`, so it errored instead of skipping
+on a machine that installed only what the repo declares. It now skips with a
+message when PyYAML is absent.
