@@ -202,6 +202,62 @@ class WorkflowArtifactTestCase(unittest.TestCase):
         for node in self.nodes:
             self.assertNotRegex(json.dumps(node), r'"(chatId|sendTo)":\s*"?-?\d{5,}')
 
+    # -- node parameter shapes, checked against n8n-nodes-base 3.6.6 ----------
+    def test_telegram_send_node_shape(self) -> None:
+        """replyMarkup and inlineKeyboard are top-level; caption is in additionalFields."""
+        params = self.by_name["Telegram: send alert"]["parameters"]
+        self.assertEqual(params["operation"], "sendPhoto")
+        self.assertTrue(params["binaryData"])
+        self.assertEqual(params["binaryPropertyName"], "data")
+        self.assertEqual(params["replyMarkup"], "inlineKeyboard")
+        self.assertIn("caption", params["additionalFields"])
+        self.assertNotIn("replyMarkup", params["additionalFields"])
+        button = params["inlineKeyboard"]["rows"][0]["row"]["buttons"][0]
+        self.assertIn("callback_data", button["additionalFields"])
+        self.assertEqual(button["additionalFields"]["callback_data"],
+                         "={{ $json.callback_data }}")
+
+    def test_telegram_answer_query_shape(self) -> None:
+        """The option is show_alert, and queryId is top-level."""
+        for name in ("Telegram: answer callback", "Telegram: answer already acked",
+                     "Telegram: answer rejected"):
+            params = self.by_name[name]["parameters"]
+            self.assertEqual(params["resource"], "callback")
+            self.assertEqual(params["operation"], "answerQuery")
+            self.assertIn("queryId", params)
+            self.assertIn("show_alert", params["additionalFields"], name)
+            self.assertNotIn("showAlert", params["additionalFields"], name)
+
+    def test_sheets_read_filter_shape(self) -> None:
+        params = self.by_name["Sheets: read incident"]["parameters"]
+        self.assertEqual(params["operation"], "read")
+        flt = params["filtersUI"]["values"][0]
+        self.assertEqual(flt["lookupColumn"], "incident_id")
+        self.assertIn("lookupValue", flt)
+
+    def test_postgres_query_parameters_are_passed_as_replacements(self) -> None:
+        for name, node in self.by_name.items():
+            if not node["type"].endswith("postgres"):
+                continue
+            params = node["parameters"]
+            self.assertEqual(params["operation"], "executeQuery", name)
+            if "$1" in params["query"]:
+                self.assertIn("queryReplacement", params.get("options", {}), name)
+
+    def test_node_type_versions_exist_in_the_installed_package(self) -> None:
+        """Versions verified against n8n-nodes-base 3.6.6's own version arrays."""
+        expected = {
+            "telegram": 1.2, "telegramTrigger": 1.1, "googleSheets": 4.5, "gmail": 2.1,
+            "postgres": 2.4, "wait": 1.1, "scheduleTrigger": 1.2, "if": 2.2, "switch": 3,
+            "webhook": 2, "respondToWebhook": 1.1, "code": 2, "httpRequest": 4.2,
+        }
+        for node in self.nodes:
+            short = node["type"].split(".")[-1]
+            if short == "stickyNote":
+                continue
+            self.assertIn(short, expected, short)
+            self.assertEqual(node["typeVersion"], expected[short], node["name"])
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

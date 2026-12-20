@@ -4,12 +4,12 @@ Drowning incident chain: simulation test run
 Command:  python3 -m unittest discover -s integrations/n8n/tests -p 'test_*.py' -v
 Python:   Python 3.10.12
 Host:     Linux 7.3.4 x86_64
-Date:     2026-12-20T13:56:10Z
+Date:     2026-12-20T14:09:51Z
 
 Nothing here contacted a real service: no WAHA session, no Telegram token,
-no Gemini key, no Google project, no Postgres. Every external dependency is a
-stub in integrations/n8n/sim/stubs.py and every timestamp comes from a clock
-the tests move by hand.
+no Gemini key, no Google project, no Postgres, no n8n. Every external
+dependency is a stub (integrations/n8n/sim/stubs.py, and a stub n8n for the
+deploy scripts), and every timestamp comes from a clock the tests move by hand.
 
 ---------------------------------------------------------------------- tests
 
@@ -40,17 +40,28 @@ test_round_trip (test_ack_tokens.TestLinkToken) ... ok
 test_short_secret_is_refused (test_ack_tokens.TestLinkToken) ... ok
 test_tampered_claims_are_rejected (test_ack_tokens.TestLinkToken) ... ok
 test_tampered_signature_is_rejected (test_ack_tokens.TestLinkToken) ... ok
+test_import_creates_and_activates_the_workflow (test_deploy_kit.DeployKitTestCase) ... ok
+test_import_dry_run_touches_nothing (test_deploy_kit.DeployKitTestCase) ... ok
+test_import_reports_an_unreachable_n8n (test_deploy_kit.DeployKitTestCase) ... ok
+test_import_updates_an_existing_workflow_instead_of_duplicating_it (test_deploy_kit.DeployKitTestCase) ... ok
+test_import_without_any_auth_says_exactly_what_to_do (test_deploy_kit.DeployKitTestCase) ... ok
+test_smoke_payload_is_one_the_workflow_accepts (test_deploy_kit.DeployKitTestCase) ... ok
+test_smoke_test_explains_a_404 (test_deploy_kit.DeployKitTestCase) ... ok
+test_smoke_test_explains_what_to_expect_on_the_phone (test_deploy_kit.DeployKitTestCase) ... ok
+test_smoke_test_handles_the_duplicate_answer (test_deploy_kit.DeployKitTestCase) ... ok
+test_smoke_test_no_image_flag (test_deploy_kit.DeployKitTestCase) ... ok
+test_the_compose_file_and_the_template_agree (test_deploy_kit.DeployKitTestCase) ... ok
 test_ack_link_requires_both_url_and_secret (test_emitter.TestConfig) ... ok
 test_no_webhook_url_means_no_op (test_emitter.TestConfig) ... ok
 test_redacted_config_never_prints_the_secret (test_emitter.TestConfig) ... ok
 test_a_client_error_is_final (test_emitter.TestDelivery) ... ok
-test_a_failed_delivery_falls_back_to_the_direct_notifier (test_emitter.TestDelivery) ... Incident dd-20261220T135617Z-481aca-003-01 was not delivered to n8n: down
-Fell back to the direct notifier for incident dd-20261220T135617Z-481aca-003-01
+test_a_failed_delivery_falls_back_to_the_direct_notifier (test_emitter.TestDelivery) ... Incident dd-20261220T140958Z-3e2b8b-003-01 was not delivered to n8n: down
+Fell back to the direct notifier for incident dd-20261220T140958Z-3e2b8b-003-01
 ok
-test_emit_now_reports_the_failure (test_emitter.TestDelivery) ... Incident dd-20261220T135617Z-f23802-003-01 was not delivered to n8n: down
+test_emit_now_reports_the_failure (test_emitter.TestDelivery) ... Incident dd-20261220T140958Z-45b376-003-01 was not delivered to n8n: down
 ok
 test_retries_transient_failures_then_succeeds (test_emitter.TestDelivery) ... n8n webhook attempt 1/3 failed (HTTP 503); retrying in 1.2s
-n8n webhook attempt 2/3 failed (HTTP 503); retrying in 2.0s
+n8n webhook attempt 2/3 failed (HTTP 503); retrying in 2.2s
 ok
 test_the_request_carries_an_idempotency_key_and_the_body (test_emitter.TestDelivery) ... ok
 test_a_repeated_event_type_gets_a_new_event_key (test_emitter.TestIncidentIdentity) ... ok
@@ -114,7 +125,15 @@ test_it_is_a_workflow_document (test_workflow_shape.WorkflowArtifactTestCase) ..
 test_no_credential_material_is_embedded (test_workflow_shape.WorkflowArtifactTestCase) ... ok
 test_no_hard_coded_destination (test_workflow_shape.WorkflowArtifactTestCase) ... ok
 test_node_names_and_ids_are_unique (test_workflow_shape.WorkflowArtifactTestCase) ... ok
+test_node_type_versions_exist_in_the_installed_package (test_workflow_shape.WorkflowArtifactTestCase)
+Versions verified against n8n-nodes-base 3.6.6's own version arrays. ... ok
+test_postgres_query_parameters_are_passed_as_replacements (test_workflow_shape.WorkflowArtifactTestCase) ... ok
 test_sheet_writes_match_on_incident_id (test_workflow_shape.WorkflowArtifactTestCase) ... ok
+test_sheets_read_filter_shape (test_workflow_shape.WorkflowArtifactTestCase) ... ok
+test_telegram_answer_query_shape (test_workflow_shape.WorkflowArtifactTestCase)
+The option is show_alert, and queryId is top-level. ... ok
+test_telegram_send_node_shape (test_workflow_shape.WorkflowArtifactTestCase)
+replyMarkup and inlineKeyboard are top-level; caption is in additionalFields. ... ok
 test_the_ack_button_is_signed_and_limited (test_workflow_shape.WorkflowArtifactTestCase) ... ok
 test_the_alert_carries_the_swimmer_location_and_frame (test_workflow_shape.WorkflowArtifactTestCase) ... ok
 test_the_escalation_window_starts_at_dispatch (test_workflow_shape.WorkflowArtifactTestCase) ... ok
@@ -123,7 +142,7 @@ test_the_watchdog_covers_a_lost_wait_node (test_workflow_shape.WorkflowArtifactT
 test_the_window_is_configured_in_one_place (test_workflow_shape.WorkflowArtifactTestCase) ... ok
 
 ----------------------------------------------------------------------
-Ran 86 tests in 6.621s
+Ran 102 tests in 7.825s
 
 OK
 
@@ -188,7 +207,7 @@ D. The same delivery arrives twice
 E. The WhatsApp adapter: no buttons, so the ACK is a signed link
 ================================================================
   channel=waha buttons=0
-  link line: Acknowledge: https://ack.example.org/ack?t=v1.eyJhdWQiOiJsaWZlZ3VhcmQiLCJldiI6IkNSSVRJQ0FMX0RST1dOSU5HX0FMQVJNIiwiZXhwIjoxNzk3NzcxNjAwLjAsImlhdCI6MTc5Nzc2ODAwMC4wLCJpaWQiOiJkZC1yMS0wMDMtMDEiLCJqdGkiOiI3YjY0NjZmZGY0YmE1ODNlMDBmODQ5OGJmOTgyMTJmMiIsInNpZCI6MywidiI6InYxIn0.P4mKX9Fw8sLYBtGbbgekyVh_mcspEy0JjFqjnv4W7M8
+  link line: Acknowledge: https://ack.example.org/ack?t=v1.eyJhdWQiOiJsaWZlZ3VhcmQiLCJldiI6IkNSSVRJQ0FMX0RST1dOSU5HX0FMQVJNIiwiZXhwIjoxNzk3NzcxNjAwLjAsImlhdCI6MTc5Nzc2ODAwMC4wLCJpaWQiOiJkZC1yMS0wMDMtMDEiLCJqdGkiOiIzYjY1OWRkNmMxZWIzZTZhZmYyYTVjODE4NmM0MWIzZiIsInNpZCI6MywidiI6InYxIn0.flmDvyYVsykAmBWPEwJsJJJJ6Fvnee81EcN6QWKhS2E
   first press  -> ACKED
   second press -> TOKEN_ALREADY_USED
   final status: CLOSED_ACKED

@@ -1,0 +1,71 @@
+# The default way to run this: n8n plus the Postgres the workflow needs, in one
+# command, with no Postgres to install and no database to configure by hand.
+#
+#   cd integrations/n8n/deploy
+#   cp env.template .env      # then fill in the Telegram ids and the secret
+#   docker compose up -d
+#   node import-workflow.mjs
+#
+# The npx path (see README.md) exists for machines without Docker, but then you
+# have to bring your own Postgres, because the ledger is a real table with a
+# primary key doing the deduplication.
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-n8n}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-n8n}
+      POSTGRES_DB: ${POSTGRES_DB:-n8n}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      # Runs once, on first start, against an empty data directory.
+      - ./init-db.sql:/docker-entrypoint-initdb.d/10-drowning-ledger.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-n8n} -d ${POSTGRES_DB:-n8n}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    # Not published: only n8n needs to reach it.
+
+  n8n:
+    image: docker.n8n.io/n8nio/n8n:latest
+    restart: unless-stopped
+    ports:
+      - "${N8N_PORT:-5678}:5678"
+    env_file:
+      - .env
+    environment:
+      # n8n's own storage: the same Postgres, different tables from the ledger.
+      DB_TYPE: postgresdb
+      DB_POSTGRESDB_HOST: postgres
+      DB_POSTGRESDB_PORT: 5432
+      DB_POSTGRESDB_DATABASE: ${POSTGRES_DB:-n8n}
+      DB_POSTGRESDB_USER: ${POSTGRES_USER:-n8n}
+      DB_POSTGRESDB_PASSWORD: ${POSTGRES_PASSWORD:-n8n}
+      # Credentials are encrypted with this key. Keep it, or every credential
+      # has to be re-entered after a restart.
+      N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY:-}
+      # The workflow reads settings with $env. n8n allows that by default; set it
+      # explicitly so a future default cannot silently break every expression.
+      N8N_BLOCK_ENV_ACCESS_IN_NODE: "false"
+      # Telegram must be able to reach this host to deliver a button tap.
+      # localhost will not work: see the tunnel step in README.md.
+      WEBHOOK_URL: ${WEBHOOK_URL:-http://localhost:5678/}
+      N8N_HOST: ${N8N_HOST:-localhost}
+      N8N_PORT: 5678
+      N8N_PROTOCOL: ${N8N_PROTOCOL:-http}
+      GENERIC_TIMEZONE: ${TZ:-Africa/Cairo}
+      TZ: ${TZ:-Africa/Cairo}
+      N8N_DIAGNOSTICS_ENABLED: "false"
+      N8N_RUNNERS_ENABLED: "true"
+    volumes:
+      - n8n_data:/home/node/.n8n
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  pgdata:
+  n8n_data:

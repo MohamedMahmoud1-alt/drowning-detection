@@ -51,7 +51,7 @@ judged on the others.
 | `../../src/ack_tokens.py` | The signed ACK token and the Telegram callback signature. |
 | `ack_service/` | The signed-link ACK endpoint, needed only for the WhatsApp adapter. |
 | `sim/` | The simulation: stubs for every service, a clock you can move. |
-| `tests/` | 86 tests, standard library only, no network. |
+| `tests/` | 102 tests, standard library only, no network. |
 | `env.example` | Every variable the workflow and the emitter read. |
 
 ---
@@ -161,7 +161,11 @@ What follows from that, plainly:
    "did the lifeguard fail" window.** Expect the escalation to fire on most real
    incidents. That is defensible for a safety system, but the supervisor message
    says "no acknowledgement yet", not "the lifeguard failed", and it should stay
-   that way.
+   that way. **The deploy kit therefore ships 15 s, not 8**, as
+   `ESCALATION_WINDOW_SEC` in `deploy/env.template`: it covers a lifeguard who
+   looks up, takes two steps and unlocks the phone, and still gets a supervisor
+   involved while the swimmer is in trouble. The value stays one number in one
+   place; this is only its default.
 2. **With WAHA the window is effectively always exceeded.** If WhatsApp is ever
    the primary channel, raise the window to 20-30 s or accept that the
    supervisor is paged on every alert.
@@ -249,16 +253,31 @@ send without a link, the video summary.
 
 **What it does not prove.** The simulation runs a Python implementation of the
 same graph (`sim/workflow.py`), not the JSON. The JSON is checked separately by
-`tests/test_workflow_shape.py`, which parses it and asserts the wiring, the SQL
-that carries the guarantees, the absence of credentials, and that every
-expression points at a node that exists. Neither proves that n8n will execute
-the JSON correctly: **the workflow has never been imported into a live n8n**,
-because there is no instance here. Node parameter shapes are the first thing to
-check after import.
+`tests/test_workflow_shape.py`: the wiring, the SQL that carries the guarantees,
+the absence of credentials, every `$('Node')` reference, and the parameter shapes
+of the nodes whose nested options matter.
+
+Those parameter shapes were verified against the compiled node descriptions in
+`n8n-nodes-base` 3.6.6 rather than guessed. That check found two real defects,
+both fixed: the inline keyboard was nested inside `additionalFields` when n8n
+wants `replyMarkup` and `inlineKeyboard` at the top level (the button would have
+been silently dropped), and the answer-query option is `show_alert`, not
+`showAlert`. Every `typeVersion` was checked against the same package's version
+arrays.
+
+**The workflow has still never been imported into a live n8n**, because there is
+no instance in this environment. `deploy/README.md` lists, in order, the nodes
+whose rendering is worth a glance after the first import.
 
 ---
 
 ## Setup
+
+**The fast path is the deploy kit** in [`deploy/`](deploy/): one command brings
+up n8n and Postgres, imports the workflow over the REST API, activates it, and a
+smoke test fires a synthetic incident and tells you what to look for on your
+phone. Its runbook is [`deploy/README.md`](deploy/README.md). The rest of this
+section is the manual equivalent, and the reference for what each piece needs.
 
 ### 1. Prerequisites
 
@@ -512,7 +531,7 @@ first.
 
 | Needs | What to check |
 | --- | --- |
-| **An n8n instance** | Import `workflows/drowning-incident-alert.json` and open every node. The JSON was validated structurally, never imported. The Telegram `sendPhoto` inline-keyboard shape and the Sheets `matchingColumns` field are the two most likely to need re-picking in the editor. |
+| **An n8n instance** | Run `deploy/up.sh`, which imports the JSON over the REST API. The parameters were checked against `n8n-nodes-base` 3.6.6, but never against a running n8n: `deploy/README.md` lists the nodes to glance at, starting with the ACK button. |
 | **A Telegram bot + two chat ids** | `Telegram: send alert` renders the photo and the button; a tap reaches `Telegram: ACK callback`. Check that `answerCallbackQuery` clears the spinner and that the button disappears or is answered within a second. |
 | **A Google project** | The sheet must exist with the header row, and the OAuth account must have write access. Check `Sheets: append OPEN` writes one row and `Sheets: close row` updates that same row, not a second one. |
 | **A Postgres database** | Run the two `CREATE TABLE` statements, then a synthetic incident, then confirm `dd_incident_events` has one row and `dd_incidents` one row. |
@@ -527,6 +546,8 @@ first.
 cd integrations/n8n/tests && python3 -m unittest discover -s . -p 'test_*.py' -v
 ```
 
-Standard library only. `test_token_parity.py` uses `node` if it is installed and
-skips otherwise. The captured output of the last run is in
+Standard library only, no network. `test_token_parity.py` and `test_deploy_kit.py`
+use `node` if it is installed and skip otherwise; `test_deploy_kit.py` runs the
+deploy scripts against a stub n8n and feeds the smoke payload back through the
+workflow's own validation. The captured output of the last run is in
 `sim/out/test-run.txt`.

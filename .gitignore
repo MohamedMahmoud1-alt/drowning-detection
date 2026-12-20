@@ -40,3 +40,7 @@ outputs/
 .env
 .env.*
 !.env.example
+
+# n8n deploy kit runtime files (see integrations/n8n/deploy)
+integrations/n8n/deploy/n8n.log
+integrations/n8n/deploy/n8n.pid

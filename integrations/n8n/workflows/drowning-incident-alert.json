@@ -637,24 +637,24 @@
         "binaryData": true,
         "binaryPropertyName": "data",
         "additionalFields": {
-          "caption": "={{ $json.caption }}",
-          "replyMarkup": "inlineKeyboard",
-          "inlineKeyboard": {
-            "rows": [
-              {
-                "row": {
-                  "buttons": [
-                    {
-                      "text": "✅ I'm responding",
-                      "additionalFields": {
-                        "callback_data": "={{ $json.callback_data }}"
-                      }
+          "caption": "={{ $json.caption }}"
+        },
+        "replyMarkup": "inlineKeyboard",
+        "inlineKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "✅ I'm responding",
+                    "additionalFields": {
+                      "callback_data": "={{ $json.callback_data }}"
                     }
-                  ]
-                }
+                  }
+                ]
               }
-            ]
-          }
+            }
+          ]
         }
       },
       "id": "bc40ff76-4071-518c-acc4-a5af44482f05",
@@ -1447,7 +1447,7 @@
         "queryId": "={{ $json.callback_query_id }}",
         "additionalFields": {
           "text": "={{ 'Not accepted: ' + $json.reason }}",
-          "showAlert": true
+          "show_alert": true
         }
       },
       "id": "8ebd567f-4cdb-5f0c-a2c0-bbae17a88245",
@@ -1522,7 +1522,7 @@
         "queryId": "={{ $('Verify callback').first().json.callback_query_id }}",
         "additionalFields": {
           "text": "={{ 'Already acknowledged at ' + $json.first_ack_at }}",
-          "showAlert": false
+          "show_alert": false
         }
       },
       "id": "69137425-65c5-5bcf-a210-a1f98c12653b",
@@ -1543,7 +1543,7 @@
         "queryId": "={{ $('Verify callback').first().json.callback_query_id }}",
         "additionalFields": {
           "text": "={{ 'Acknowledged - ' + (Math.round($json.incident.response_sec * 10) / 10) + 's' }}",
-          "showAlert": false
+          "show_alert": false
         }
       },
       "id": "9abfb979-8d8a-5ef1-b943-440ab90e6038",
