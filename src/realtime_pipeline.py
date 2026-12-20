@@ -31,6 +31,14 @@ except ImportError:
     except ImportError:
         TelegramAlerter = None
 
+try:  # optional: n8n incident webhook (stdlib only; a no-op when N8N_WEBHOOK_URL is unset)
+    from incident_emitter import IncidentEmitter
+except ImportError:
+    try:
+        from .incident_emitter import IncidentEmitter
+    except ImportError:
+        IncidentEmitter = None
+
 warnings.filterwarnings("ignore", message=".*half.*deprecated.*")
 logging.getLogger("ultralytics").setLevel(logging.ERROR)
 
@@ -202,6 +210,8 @@ class RealtimeDrowningPipeline:
         behavior_model_path: Optional[str] = None,
         behavior_cfg: Optional["VideoMAEConfig"] = None,
         notifier: Optional[object] = None,
+        incident_emitter: Optional[object] = None,
+        disable_incidents: bool = False,
     ):
         self.device = (0 if torch.cuda.is_available() else "cpu") if device is None else device
         self.use_half = (self.device != "cpu") and torch.cuda.is_available() and not str(weights_path).endswith(".engine")
@@ -236,6 +246,35 @@ class RealtimeDrowningPipeline:
         if notifier is None and TelegramAlerter is not None:
             notifier = TelegramAlerter.from_env()
         self.notifier = notifier
+
+        # Incident webhook to n8n: the stateful half of the response chain (sheet log,
+        # ACK, escalation, closing report). Built per stream, because it needs the
+        # source name and the fps. A no-op when N8N_WEBHOOK_URL is unset, and the
+        # Telegram alerter above is its fallback if the hand-off fails.
+        self._incident_emitter = incident_emitter
+        self._owns_emitter = incident_emitter is None
+        self.disable_incidents = disable_incidents
+        self.incident_emitter = incident_emitter
+
+    @staticmethod
+    def _enrich_event(ev: dict, states: dict, frame: np.ndarray, roi) -> dict:
+        """Add the per-frame facts an incident payload needs but the event lacks.
+
+        The detector's event carries the swimmer id, the state and the evidence,
+        but not the box or the frame size; the payload needs the box to crop the
+        image and to say where in the pool the swimmer is.
+        """
+        st = states.get(ev.get("canonical_id")) or {}
+        enriched = dict(ev)
+        if "x1" in st:
+            enriched["box"] = [st["x1"], st["y1"], st["x2"], st["y2"]]
+        enriched["status"] = st.get("status")
+        enriched["drown_ema"] = st.get("drown_ema")
+        enriched["risk_score"] = st.get("risk_score")
+        enriched["frame_width"] = int(frame.shape[1])
+        enriched["frame_height"] = int(frame.shape[0])
+        enriched["water_roi_polygon"] = roi
+        return enriched
 
     @staticmethod
     def _normalize_frame_resolution(frame: np.ndarray, max_width: int) -> np.ndarray:
@@ -302,6 +341,11 @@ class RealtimeDrowningPipeline:
         scale = min(1.0, max_output_width / max(raw_w, 1)) if max_output_width > 0 else 1.0
         proc_w = int(round(raw_w * scale)) - (int(round(raw_w * scale)) % 2)
         proc_h = int(round(raw_h * scale)) - (int(round(raw_h * scale)) % 2)
+
+        emitter = self._incident_emitter
+        if emitter is None and IncidentEmitter is not None and not self.disable_incidents:
+            emitter = IncidentEmitter.from_env(fallback=self.notifier, source_video=str(source), fps=fps)
+        self.incident_emitter = emitter
 
         detector = None
         active_roi = self.water_roi_polygon
@@ -371,11 +415,16 @@ class RealtimeDrowningPipeline:
                     if self.behavior is not None:
                         self.behavior.update(frame, states, ts_sec)
 
+                    state_by_id = {st["canonical_id"]: st for st in states}
                     for ev in new_events:
                         if on_alert is not None:
                             on_alert(ev)
                         if self.notifier is not None:
                             self.notifier.handle_event(ev)
+                        if emitter is not None:
+                            emitter.handle_event(
+                                self._enrich_event(ev, state_by_id, frame, active_roi), frame=frame
+                            )
 
                     infer_ms = (time.perf_counter() - t_frame_start) * 1000.0
                     inst_fps = 1000.0 / max(infer_ms, 1e-3)
@@ -413,6 +462,9 @@ class RealtimeDrowningPipeline:
         finally:
             if self.behavior is not None:
                 self.behavior.stop()
+            if emitter is not None and self._owns_emitter:
+                emitter.flush(timeout=5.0)
+                emitter.close()
             if self.notifier is not None and self._owns_notifier:
                 self.notifier.close()
             if is_live_camera:
@@ -432,6 +484,7 @@ def main() -> None:
     ap.add_argument("--auto-roi", action="store_true", help="auto-detect the pool water polygon")
     ap.add_argument("--no-display", action="store_true")
     ap.add_argument("--no-alerts", action="store_true", help="disable Telegram phone alerts even if the env vars are set")
+    ap.add_argument("--no-incidents", action="store_true", help="disable the n8n incident webhook even if N8N_WEBHOOK_URL is set")
     args = ap.parse_args()
 
     source: Union[int, str] = int(args.source) if args.source.isdigit() else args.source
@@ -441,8 +494,10 @@ def main() -> None:
         auto_detect_water_roi=args.auto_roi,
         behavior_model_path=args.behavior_model,
         notifier=notifier,
+        disable_incidents=args.no_incidents,
     )
     print(f"Telegram alerts: {'on' if pipe.notifier is not None and pipe.notifier.enabled else 'off'}")
+    print(f"n8n incidents:   {'on' if (IncidentEmitter is not None and not args.no_incidents and IncidentEmitter.from_env().enabled) else 'off'}")
     last = None
     try:
         for out in pipe.stream(source, realtime_pacing=True,
@@ -455,7 +510,29 @@ def main() -> None:
     finally:
         cv2.destroyAllWindows()
     if last is not None:
-        print(json.dumps(last["detector"].build_summary(), indent=2))
+        summary = last["detector"].build_summary()
+        print(json.dumps(summary, indent=2))
+        emitter = getattr(pipe, "incident_emitter", None)
+        if emitter is not None and emitter.enabled:
+            events = last["detector"].events
+            counts: dict = {}
+            for ev in events:
+                counts[ev["event_type"]] = counts.get(ev["event_type"], 0) + 1
+            emitter.emit_video_summary({
+                "source_video": str(source),
+                "duration_sec": round(last["timestamp_sec"], 2),
+                "events_total": len(events),
+                "incidents_total": len({
+                    ev["canonical_id"] for ev in events
+                    if ev["event_type"] in ("CRITICAL_DROWNING_ALARM", "SURFACE_DROWNING_CRITICAL",
+                                            "SUBMERSION_WARNING", "SURFACE_DROWNING_WARNING",
+                                            "BEHAVIOR_THREAT_WARNING", "BEHAVIOR_THREAT_CRITICAL")
+                }),
+                "counts_by_type": counts,
+                "swimmers": summary["swimmers"],
+            }, events)
+            emitter.flush(timeout=10.0)
+            print(f"Video summary posted to n8n: {emitter.stats()}")
 
 
 if __name__ == "__main__":

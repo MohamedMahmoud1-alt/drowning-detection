@@ -1,0 +1,202 @@
+Drowning incident chain: simulation test run
+============================================
+
+Command:  python3 -m unittest discover -s integrations/n8n/tests -p 'test_*.py' -v
+Python:   Python 3.10.12
+Host:     Linux 7.3.4 x86_64
+Date:     2026-12-20T13:56:10Z
+
+Nothing here contacted a real service: no WAHA session, no Telegram token,
+no Gemini key, no Google project, no Postgres. Every external dependency is a
+stub in integrations/n8n/sim/stubs.py and every timestamp comes from a clock
+the tests move by hand.
+
+---------------------------------------------------------------------- tests
+
+test_a_failed_forward_gives_the_token_back (test_ack_server.AckServerTestCase) ... ok
+test_a_preview_fetch_does_not_spend_the_token (test_ack_server.AckServerTestCase) ... ok
+test_a_tampered_token_is_refused (test_ack_server.AckServerTestCase) ... ok
+test_a_token_for_another_incident_is_a_different_incident (test_ack_server.AckServerTestCase)
+The incident id comes from the token, so a token cannot name a second one. ... ok
+test_an_expired_token_is_refused (test_ack_server.AckServerTestCase) ... ok
+test_health (test_ack_server.AckServerTestCase) ... ok
+test_the_first_press_acknowledges_and_forwards (test_ack_server.AckServerTestCase) ... ok
+test_the_second_press_changes_nothing (test_ack_server.AckServerTestCase) ... ok
+test_an_over_long_incident_id_is_refused_rather_than_truncated (test_ack_tokens.TestCallbackData) ... ok
+test_fits_the_telegram_limit (test_ack_tokens.TestCallbackData) ... ok
+test_round_trip (test_ack_tokens.TestCallbackData) ... ok
+test_signature_is_not_transferable_to_another_incident (test_ack_tokens.TestCallbackData) ... ok
+test_wrong_prefix_and_extra_parts_are_rejected (test_ack_tokens.TestCallbackData) ... ok
+test_another_secret_cannot_verify (test_ack_tokens.TestLinkToken) ... ok
+test_audience_can_be_pinned (test_ack_tokens.TestLinkToken) ... ok
+test_each_token_is_unique (test_ack_tokens.TestLinkToken)
+Two tokens for the same incident differ, so neither is guessable from the other. ... ok
+test_expired_token_is_rejected (test_ack_tokens.TestLinkToken) ... ok
+test_future_token_is_rejected (test_ack_tokens.TestLinkToken) ... ok
+test_incident_is_only_ever_taken_from_the_token (test_ack_tokens.TestLinkToken)
+The verifier has no parameter for an incident id, so a caller cannot name one. ... ok
+test_malformed_tokens_are_rejected (test_ack_tokens.TestLinkToken) ... ok
+test_round_trip (test_ack_tokens.TestLinkToken) ... ok
+test_short_secret_is_refused (test_ack_tokens.TestLinkToken) ... ok
+test_tampered_claims_are_rejected (test_ack_tokens.TestLinkToken) ... ok
+test_tampered_signature_is_rejected (test_ack_tokens.TestLinkToken) ... ok
+test_ack_link_requires_both_url_and_secret (test_emitter.TestConfig) ... ok
+test_no_webhook_url_means_no_op (test_emitter.TestConfig) ... ok
+test_redacted_config_never_prints_the_secret (test_emitter.TestConfig) ... ok
+test_a_client_error_is_final (test_emitter.TestDelivery) ... ok
+test_a_failed_delivery_falls_back_to_the_direct_notifier (test_emitter.TestDelivery) ... Incident dd-20261220T135617Z-481aca-003-01 was not delivered to n8n: down
+Fell back to the direct notifier for incident dd-20261220T135617Z-481aca-003-01
+ok
+test_emit_now_reports_the_failure (test_emitter.TestDelivery) ... Incident dd-20261220T135617Z-f23802-003-01 was not delivered to n8n: down
+ok
+test_retries_transient_failures_then_succeeds (test_emitter.TestDelivery) ... n8n webhook attempt 1/3 failed (HTTP 503); retrying in 1.2s
+n8n webhook attempt 2/3 failed (HTTP 503); retrying in 2.0s
+ok
+test_the_request_carries_an_idempotency_key_and_the_body (test_emitter.TestDelivery) ... ok
+test_a_repeated_event_type_gets_a_new_event_key (test_emitter.TestIncidentIdentity) ... ok
+test_a_warning_and_a_critical_are_one_incident (test_emitter.TestIncidentIdentity) ... ok
+test_informational_events_produce_nothing (test_emitter.TestIncidentIdentity) ... ok
+test_recovery_closes_the_episode_and_a_new_one_starts_after_it (test_emitter.TestIncidentIdentity) ... ok
+test_two_swimmers_are_two_incidents (test_emitter.TestIncidentIdentity) ... ok
+test_every_field_the_workflow_reads_is_present (test_emitter.TestPayload) ... ok
+test_frame_encoder_without_opencv_returns_none (test_emitter.TestPayload) ... OpenCV is not installed; the incident payload will carry no frame
+ok
+test_no_ack_link_when_the_service_is_not_configured (test_emitter.TestPayload) ... ok
+test_no_image_means_no_photo_rather_than_a_broken_payload (test_emitter.TestPayload) ... ok
+test_warning_severity_maps_from_the_event_catalogue (test_emitter.TestPayload) ... ok
+test_ack_closes_the_incident (test_simulation.TestAck)
+A tap closes the incident, records the response time, and cancels escalation. ... ok
+test_ack_for_an_unknown_incident_is_rejected (test_simulation.TestAck) ... ok
+test_ack_from_another_chat_is_rejected (test_simulation.TestAck) ... ok
+test_forged_callback_data_is_rejected (test_simulation.TestAck) ... ok
+test_gemini_outage_still_closes_the_incident (test_simulation.TestAck) ... ok
+test_late_ack_after_escalation_is_recorded (test_simulation.TestAck)
+The late ACK closes the incident and keeps the fact that it was escalated. ... ok
+test_second_tap_does_not_overwrite_the_first_response_time (test_simulation.TestAck) ... ok
+test_escalation_fires_at_the_window_boundary (test_simulation.TestEscalationWindow)
+8.000 s escalates; 7.999 s does not. Measured from dispatch. ... ok
+test_escalation_is_not_repeated_by_a_second_timer (test_simulation.TestEscalationWindow)
+The Wait node and the watchdog both firing must page the supervisor once. ... ok
+test_failed_alert_escalates_immediately (test_simulation.TestEscalationWindow)
+An alert nobody received cannot be waiting for an acknowledgement. ... ok
+test_send_latency_does_not_shorten_the_window (test_simulation.TestEscalationWindow)
+The window starts at the dispatch call, not at delivery confirmation. ... ok
+test_window_is_one_value_and_moves_with_it (test_simulation.TestEscalationWindow)
+The window is a single configurable number, not a hard-coded 8. ... ok
+test_a_warning_then_a_critical_is_one_incident (test_simulation.TestIdempotency)
+A severity upgrade advances the incident instead of opening a second one. ... ok
+test_duplicate_delivery_is_deduplicated (test_simulation.TestIdempotency)
+The same webhook body twice: one incident, one row, one alert. ... ok
+test_duplicate_repairs_a_missing_sheet_row (test_simulation.TestIdempotency)
+A crash between the ledger write and the sheet write is repaired by the retry. ... ok
+test_invalid_payload_is_rejected_before_anything_is_written (test_simulation.TestIdempotency) ... ok
+test_two_incidents_at_once_do_not_corrupt_each_other (test_simulation.TestIdempotency)
+Interleaved incidents keep separate rows, timers and ACKs. ... ok
+test_ack_after_surfacing_still_records_the_response (test_simulation.TestSurfacedRecovery)
+The swimmer came up, the lifeguard also tapped: both facts are kept. ... ok
+test_surfaced_recovery_suppresses_escalation (test_simulation.TestSurfacedRecovery) ... ok
+test_analysis_summary_is_emailed_once (test_simulation.TestVideoSummary) ... ok
+test_expired_link_is_rejected (test_simulation.TestWhatsAppAdapter) ... ok
+test_replayed_link_is_rejected (test_simulation.TestWhatsAppAdapter) ... ok
+test_second_token_for_the_same_incident_is_refused (test_simulation.TestWhatsAppAdapter) ... ok
+test_waha_refuses_to_send_without_a_link (test_simulation.TestWhatsAppAdapter)
+A WhatsApp alert nobody can acknowledge must fail loudly, not silently. ... ok
+test_waha_sends_a_signed_link_and_the_link_closes_the_incident (test_simulation.TestWhatsAppAdapter) ... ok
+test_javascript_and_python_agree (test_token_parity.TestTokenParity) ... ok
+test_a_duplicate_delivery_gets_a_200 (test_workflow_shape.WorkflowArtifactTestCase) ... ok
+test_both_channels_are_present (test_workflow_shape.WorkflowArtifactTestCase) ... ok
+test_dedupe_is_a_database_constraint (test_workflow_shape.WorkflowArtifactTestCase) ... ok
+test_escalation_is_claimed_once (test_workflow_shape.WorkflowArtifactTestCase) ... ok
+test_every_connection_points_at_a_real_node (test_workflow_shape.WorkflowArtifactTestCase) ... ok
+test_every_node_reference_resolves (test_workflow_shape.WorkflowArtifactTestCase) ... ok
+test_every_node_that_needs_a_credential_says_which (test_workflow_shape.WorkflowArtifactTestCase) ... ok
+test_it_is_a_workflow_document (test_workflow_shape.WorkflowArtifactTestCase) ... ok
+test_no_credential_material_is_embedded (test_workflow_shape.WorkflowArtifactTestCase) ... ok
+test_no_hard_coded_destination (test_workflow_shape.WorkflowArtifactTestCase) ... ok
+test_node_names_and_ids_are_unique (test_workflow_shape.WorkflowArtifactTestCase) ... ok
+test_sheet_writes_match_on_incident_id (test_workflow_shape.WorkflowArtifactTestCase) ... ok
+test_the_ack_button_is_signed_and_limited (test_workflow_shape.WorkflowArtifactTestCase) ... ok
+test_the_alert_carries_the_swimmer_location_and_frame (test_workflow_shape.WorkflowArtifactTestCase) ... ok
+test_the_escalation_window_starts_at_dispatch (test_workflow_shape.WorkflowArtifactTestCase) ... ok
+test_the_six_steps_are_present_and_wired (test_workflow_shape.WorkflowArtifactTestCase) ... ok
+test_the_watchdog_covers_a_lost_wait_node (test_workflow_shape.WorkflowArtifactTestCase) ... ok
+test_the_window_is_configured_in_one_place (test_workflow_shape.WorkflowArtifactTestCase) ... ok
+
+----------------------------------------------------------------------
+Ran 86 tests in 6.621s
+
+OK
+
+----------------------------------------------------------------- simulation
+
+Incident chain, simulated. Latencies charged to the clock:
+  sheets       350 ms
+  telegram     120 ms
+  gemini      1600 ms
+  gmail        450 ms
+
+A. The lifeguard taps the button 3.2 s after the alert
+======================================================
+  dispatched_at = t0 (2026-12-20T14:00:00.000+02:00)
+  escalate_due_at = t0 + 8.000s
+  ack -> ACKED, response_sec=3.200
+  timers after the window: escalated=none
+  final status: CLOSED_ACKED
+  closing emails: 1
+  14:00:00 INCIDENT dd-r1-003-01 CRITICAL_DROWNING_ALARM severity=critical
+  14:00:00 ALERT sent to lifeguard for dd-r1-003-01 via telegram
+  14:00:00 SHEET row 0 written OPEN for dd-r1-003-01
+  14:00:03 ACK dd-r1-003-01 after 3.200s via telegram_callback
+  14:00:05 CLOSED dd-r1-003-01 status=CLOSED_ACKED summary=gemini
+
+B. Nobody acknowledges: the escalation fires at the boundary
+============================================================
+  at t0 + 7.999: escalated=none
+  at t0 + 8.000: escalated=['dd-r1-003-01']
+  supervisor messages: 1
+  escalation emails:  1
+  final status: ESCALATED
+  14:00:00 INCIDENT dd-r1-003-01 CRITICAL_DROWNING_ALARM severity=critical
+  14:00:00 ALERT sent to lifeguard for dd-r1-003-01 via telegram
+  14:00:00 SHEET row 0 written OPEN for dd-r1-003-01
+  14:00:08 ESCALATED dd-r1-003-01 (window_elapsed)
+  14:00:08 ESCALATION sent for dd-r1-003-01: chat=ok email=ok
+
+C. The acknowledgement arrives 20 s in, after the escalation
+============================================================
+  ack -> ACKED, response_sec=20.000, escalated=True
+  status=CLOSED_LATE_ACK escalated_at=14:00:08 acked_at=14:00:20
+  supervisor pages: 1 (must stay 1)
+  14:00:00 INCIDENT dd-r1-003-01 CRITICAL_DROWNING_ALARM severity=critical
+  14:00:00 ALERT sent to lifeguard for dd-r1-003-01 via telegram
+  14:00:00 SHEET row 0 written OPEN for dd-r1-003-01
+  14:00:08 ESCALATED dd-r1-003-01 (window_elapsed)
+  14:00:08 ESCALATION sent for dd-r1-003-01: chat=ok email=ok
+  14:00:20 ACK dd-r1-003-01 after 20.000s via telegram_callback
+  14:00:22 CLOSED dd-r1-003-01 status=CLOSED_LATE_ACK summary=gemini
+
+D. The same delivery arrives twice
+==================================
+  first  -> CREATED
+  second -> DUPLICATE
+  incidents=1 sheet_rows=1 alerts=1
+  14:00:00 INCIDENT dd-r1-003-01 CRITICAL_DROWNING_ALARM severity=critical
+  14:00:00 ALERT sent to lifeguard for dd-r1-003-01 via telegram
+  14:00:00 SHEET row 0 written OPEN for dd-r1-003-01
+  14:00:00 DUPLICATE delivery for dd-r1-003-01 ignored
+
+E. The WhatsApp adapter: no buttons, so the ACK is a signed link
+================================================================
+  channel=waha buttons=0
+  link line: Acknowledge: https://ack.example.org/ack?t=v1.eyJhdWQiOiJsaWZlZ3VhcmQiLCJldiI6IkNSSVRJQ0FMX0RST1dOSU5HX0FMQVJNIiwiZXhwIjoxNzk3NzcxNjAwLjAsImlhdCI6MTc5Nzc2ODAwMC4wLCJpaWQiOiJkZC1yMS0wMDMtMDEiLCJqdGkiOiI3YjY0NjZmZGY0YmE1ODNlMDBmODQ5OGJmOTgyMTJmMiIsInNpZCI6MywidiI6InYxIn0.P4mKX9Fw8sLYBtGbbgekyVh_mcspEy0JjFqjnv4W7M8
+  first press  -> ACKED
+  second press -> TOKEN_ALREADY_USED
+  final status: CLOSED_ACKED
+  14:00:00 INCIDENT dd-r1-003-01 CRITICAL_DROWNING_ALARM severity=critical
+  14:00:00 ALERT sent to lifeguard for dd-r1-003-01 via whatsapp_waha
+  14:00:00 SHEET row 0 written OPEN for dd-r1-003-01
+  14:00:06 ACK dd-r1-003-01 after 6.000s via whatsapp_link
+  14:00:08 CLOSED dd-r1-003-01 status=CLOSED_ACKED summary=gemini
+  14:00:08 ACK REJECTED: token already used for dd-r1-003-01
+
+Nothing above contacted a real service.

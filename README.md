@@ -60,7 +60,7 @@ video / RTSP / camera
 │                           │  surface-distress timers · risk score · events
 └───────────┬───────────────┘
             ▼
-     HUD overlay + alert callbacks + Telegram alerts + JSON report
+     HUD overlay + alert callbacks + Telegram alerts + n8n incident chain + JSON report
             ▲
 ┌───────────┴───────────────┐
 │ Stage 4 · Behaviour (opt.)│  VideoMAE clip model → P(threat) per swimmer

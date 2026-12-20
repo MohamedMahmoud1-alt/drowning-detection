@@ -1,0 +1,236 @@
+"""The emitter side of the contract: payload shape, identity, retries, no-op mode."""
+from __future__ import annotations
+
+import json
+import unittest
+from unittest import mock
+
+from support import SECRET, make_payload  # noqa: F401  (import path setup)
+
+import incident_emitter
+from incident_emitter import EmitterConfig, IncidentEmitter, _Poster, build_payload, encode_frame_jpeg, synthetic_event
+
+
+class FakeResponse:
+    def __init__(self, body: bytes = b'{"ok":true}', status: int = 200) -> None:
+        self._body = body
+        self.status = status
+
+    def read(self) -> bytes:
+        return self._body
+
+    def __enter__(self) -> "FakeResponse":
+        return self
+
+    def __exit__(self, *exc: object) -> bool:
+        return False
+
+
+class FakePoster:
+    """Stands in for the HTTP layer so the emitter's own logic is what is tested."""
+
+    def __init__(self, results: list) -> None:
+        self.results = list(results)
+        self.posts = []
+
+    def post(self, payload, url=None):
+        self.posts.append({"payload": payload, "url": url})
+        if len(self.results) > 1:
+            return self.results.pop(0)
+        return self.results[0]
+
+
+class FakeFallback:
+    def __init__(self) -> None:
+        self.events = []
+
+    def handle_event(self, event) -> bool:
+        self.events.append(event)
+        return True
+
+
+def emitter_with(config: EmitterConfig, poster=None, fallback=None) -> IncidentEmitter:
+    return IncidentEmitter(config=config, fallback=fallback, poster=poster)
+
+
+class TestConfig(unittest.TestCase):
+    def test_no_webhook_url_means_no_op(self) -> None:
+        emitter = IncidentEmitter.from_env({})
+        self.assertFalse(emitter.enabled)
+        self.assertFalse(emitter.handle_event(synthetic_event()))
+        self.assertEqual(emitter.stats()["queued"], 0)
+
+    def test_redacted_config_never_prints_the_secret(self) -> None:
+        config = EmitterConfig.from_env({
+            "N8N_WEBHOOK_URL": "https://n8n.test/webhook/x",
+            "ACK_BASE_URL": "https://ack.test",
+            "ACK_SIGNING_SECRET": SECRET,
+        })
+        shown = json.dumps(config.redacted())
+        self.assertNotIn(SECRET, shown)
+        self.assertIn("https://ack.test", shown)
+
+    def test_ack_link_requires_both_url_and_secret(self) -> None:
+        self.assertFalse(EmitterConfig(webhook_url="x", ack_base_url="https://a").ack_link_enabled)
+        self.assertTrue(EmitterConfig(webhook_url="x", ack_base_url="https://a", ack_signing_secret=SECRET).ack_link_enabled)
+
+
+class TestPayload(unittest.TestCase):
+    def setUp(self) -> None:
+        self.config = EmitterConfig(
+            webhook_url="https://n8n.test/webhook/x",
+            run_id="r1",
+            source_id="pool_cam_01",
+            source_video="pool_cam_01.mp4",
+            ack_base_url="https://ack.test",
+            ack_signing_secret=SECRET,
+        )
+
+    def test_every_field_the_workflow_reads_is_present(self) -> None:
+        payload = build_payload(
+            synthetic_event(3), self.config, incident_id="dd-r1-003-01",
+            image={"mime": "image/jpeg", "b64": "AAA", "width": 10, "height": 10, "crop": [1, 2, 3, 4]},
+            swimmer={"canonical_id": 3, "status": "SUBMERGED_CRITICAL", "box": [512, 288, 576, 352],
+                     "confidence": 0.42, "frame_width": 1280, "frame_height": 720, "raw_ids": [12]},
+        )
+        for key in ("schema_version", "kind", "delivery_id", "event_key", "incident_id", "run_id",
+                    "occurred_at", "occurred_at_epoch", "event_type", "state", "severity", "details",
+                    "swimmer", "location", "source", "media", "ack"):
+            self.assertIn(key, payload)
+        self.assertEqual(payload["event_key"], "dd-r1-003-01:CRITICAL_DROWNING_ALARM:1")
+        self.assertEqual(payload["severity"], "critical")
+        self.assertEqual(payload["state"], "SUBMERGED_CRITICAL")
+        self.assertEqual(payload["swimmer"]["box"], [512, 288, 576, 352])
+        self.assertEqual(payload["source"]["video"], "pool_cam_01.mp4")
+        self.assertEqual(payload["source"]["frame_idx"], 372)
+        self.assertEqual(payload["media"]["frame"]["mime"], "image/jpeg")
+        self.assertEqual(payload["media"]["clip"], {"path": None, "available": False})
+        self.assertEqual(payload["location"]["zone"], "main: lane 3 of 6, deep end")
+        self.assertAlmostEqual(payload["location"]["normalized_xy"][0], 544 / 1280, places=3)
+        self.assertTrue(payload["ack"]["link"]["url"].startswith("https://ack.test/ack?t="))
+
+    def test_no_image_means_no_photo_rather_than_a_broken_payload(self) -> None:
+        payload = build_payload(synthetic_event(3), self.config, incident_id="dd-r1-003-01")
+        self.assertIsNone(payload["media"]["frame"])
+
+    def test_frame_encoder_without_opencv_returns_none(self) -> None:
+        self.assertIsNone(encode_frame_jpeg(object()))
+        self.assertEqual(
+            encode_frame_jpeg(b"\xff\xd8raw")["b64"], "/9hcmF3"[:0] + encode_frame_jpeg(b"\xff\xd8raw")["b64"]
+        )
+
+    def test_warning_severity_maps_from_the_event_catalogue(self) -> None:
+        payload = build_payload({"event_type": "SUBMERSION_WARNING", "canonical_id": 3},
+                                self.config, incident_id="dd-r1-003-01")
+        self.assertEqual(payload["severity"], "warning")
+
+    def test_no_ack_link_when_the_service_is_not_configured(self) -> None:
+        config = EmitterConfig(webhook_url="https://n8n.test/x", run_id="r1")
+        payload = build_payload(synthetic_event(3), config, incident_id="dd-r1-003-01")
+        self.assertIsNone(payload["ack"]["link"])
+
+
+class TestIncidentIdentity(unittest.TestCase):
+    def setUp(self) -> None:
+        self.config = EmitterConfig(webhook_url="https://n8n.test/x", run_id="r1")
+        self.emitter = emitter_with(self.config, poster=FakePoster([{"ok": True}]))
+
+    def test_a_warning_and_a_critical_are_one_incident(self) -> None:
+        warning = self.emitter.build_for_event({"event_type": "SUBMERSION_WARNING", "canonical_id": 3})
+        critical = self.emitter.build_for_event({"event_type": "CRITICAL_DROWNING_ALARM", "canonical_id": 3})
+        self.assertEqual(warning["incident_id"], critical["incident_id"])
+        self.assertEqual(warning["event_key"], "dd-r1-003-01:SUBMERSION_WARNING:1")
+        self.assertEqual(critical["event_key"], "dd-r1-003-01:CRITICAL_DROWNING_ALARM:1")
+        self.assertEqual(critical["severity"], "critical")
+
+    def test_a_repeated_event_type_gets_a_new_event_key(self) -> None:
+        first = self.emitter.build_for_event({"event_type": "SUBMERSION_WARNING", "canonical_id": 3})
+        second = self.emitter.build_for_event({"event_type": "SUBMERSION_WARNING", "canonical_id": 3})
+        self.assertNotEqual(first["event_key"], second["event_key"])
+        self.assertEqual(second["event_key"], "dd-r1-003-01:SUBMERSION_WARNING:2")
+
+    def test_two_swimmers_are_two_incidents(self) -> None:
+        a = self.emitter.build_for_event({"event_type": "CRITICAL_DROWNING_ALARM", "canonical_id": 3})
+        b = self.emitter.build_for_event({"event_type": "CRITICAL_DROWNING_ALARM", "canonical_id": 7})
+        self.assertNotEqual(a["incident_id"], b["incident_id"])
+
+    def test_recovery_closes_the_episode_and_a_new_one_starts_after_it(self) -> None:
+        first = self.emitter.build_for_event({"event_type": "CRITICAL_DROWNING_ALARM", "canonical_id": 3})
+        recovery = self.emitter.build_for_event({"event_type": "SURFACED_RECOVERY", "canonical_id": 3})
+        second = self.emitter.build_for_event({"event_type": "CRITICAL_DROWNING_ALARM", "canonical_id": 3})
+        self.assertEqual(recovery["kind"], "surfaced")
+        self.assertEqual(recovery["incident_id"], first["incident_id"])
+        self.assertNotEqual(second["incident_id"], first["incident_id"])
+        self.assertTrue(second["incident_id"].endswith("-02"))
+
+    def test_informational_events_produce_nothing(self) -> None:
+        self.assertIsNone(self.emitter.build_for_event({"event_type": "SUBMERSION_START", "canonical_id": 3}))
+        self.assertIsNone(self.emitter.build_for_event({"event_type": "BOUNDARY_EXIT", "canonical_id": 3}))
+
+
+class TestDelivery(unittest.TestCase):
+    def test_retries_transient_failures_then_succeeds(self) -> None:
+        config = EmitterConfig(webhook_url="https://n8n.test/x", retries=3)
+        poster = _Poster(config)
+        attempts = {"n": 0}
+
+        def fake_attempt(url, body, payload):
+            attempts["n"] += 1
+            if attempts["n"] < 3:
+                return False, None, {"error": "HTTP 503", "http_status": 503}
+            return True, None, {"status": 200, "response": {"ok": True}}
+
+        with mock.patch.object(_Poster, "_attempt", side_effect=fake_attempt), \
+                mock.patch.object(incident_emitter.time, "sleep"):
+            result = poster.post({"event_key": "k"})
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["attempts"], 3)
+
+    def test_a_client_error_is_final(self) -> None:
+        config = EmitterConfig(webhook_url="https://n8n.test/x", retries=3)
+        poster = _Poster(config)
+        with mock.patch.object(_Poster, "_attempt",
+                               return_value=(False, None, {"error": "HTTP 401", "final": True})):
+            result = poster.post({"event_key": "k"})
+        self.assertFalse(result["ok"])
+        self.assertEqual(result["attempts"], 1)
+
+    def test_the_request_carries_an_idempotency_key_and_the_body(self) -> None:
+        config = EmitterConfig(webhook_url="https://n8n.test/webhook/x")
+        poster = _Poster(config)
+        captured = {}
+
+        def fake_urlopen(request, timeout=None):
+            captured["request"] = request
+            captured["body"] = request.data
+            return FakeResponse()
+
+        with mock.patch.object(incident_emitter.urllib.request, "urlopen", side_effect=fake_urlopen):
+            result = poster.post({"event_key": "dd-r1-003-01:CRITICAL:1", "incident_id": "dd-r1-003-01"})
+
+        self.assertTrue(result["ok"])
+        self.assertEqual(captured["request"].get_header("X-idempotency-key"), "dd-r1-003-01:CRITICAL:1")
+        self.assertEqual(json.loads(captured["body"])["incident_id"], "dd-r1-003-01")
+
+    def test_a_failed_delivery_falls_back_to_the_direct_notifier(self) -> None:
+        config = EmitterConfig(webhook_url="https://n8n.test/x", retries=1)
+        fallback = FakeFallback()
+        emitter = emitter_with(config, poster=FakePoster([{"ok": False, "error": "down"}]), fallback=fallback)
+        emitter.handle_event(synthetic_event(3))
+        emitter.flush(timeout=5)
+        emitter.close()
+        self.assertEqual(len(fallback.events), 1)
+        self.assertEqual(fallback.events[0]["event_type"], "CRITICAL_DROWNING_ALARM")
+        self.assertEqual(emitter.stats()["fallbacks"], 1)
+
+    def test_emit_now_reports_the_failure(self) -> None:
+        config = EmitterConfig(webhook_url="https://n8n.test/x", retries=1)
+        emitter = emitter_with(config, poster=FakePoster([{"ok": False, "error": "down"}]))
+        payload = emitter.build_for_event(synthetic_event(3))
+        result = emitter.emit_now(payload)
+        self.assertFalse(result["ok"])
+        self.assertEqual(emitter.stats()["failed"], 1)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

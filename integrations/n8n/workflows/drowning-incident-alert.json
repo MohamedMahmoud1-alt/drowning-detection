@@ -1,0 +1,2620 @@
+{
+  "name": "Drowning incident response",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "STEP 1 - the pipeline posts an incident here\n\nPOST /webhook/drowning/incident, one body per event.\nThe incident id is stable across a warning and the critical alarm that\nfollows it; the event key is unique per delivery. Nothing is written\nbefore 'Normalize incident' accepts the body.",
+        "height": 200,
+        "width": 470,
+        "color": 5
+      },
+      "id": "d8e8fcb7-5ddb-5c8f-935d-c07e0967de0d",
+      "name": "Note: STEP 1 - the pipeline posts an incident here",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -260
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "drowning/incident",
+        "responseMode": "responseNode",
+        "options": {
+          "rawBody": false
+        }
+      },
+      "id": "d2e39124-9518-5e19-b80c-f694f88f9861",
+      "name": "Webhook: incident in",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "notes": "Entry point for src/incident_emitter.py. Only the 'Respond' nodes reply.",
+      "notesInFlow": false,
+      "webhookId": "b1f0c1a2-6a0e-4a55-9a3a-1d0e6f2b7c10"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Step 1 of the six: validate the webhook body and build the message text.\n// Nothing is written to Postgres or Sheets before this passes, and the text is\n// built once here so every channel sends the same words.\nconst body = $input.first().json;\n\nconst missing = [];\nfor (const key of ['incident_id', 'event_key', 'event_type', 'kind']) {\n  if (body[key] === undefined || body[key] === null || body[key] === '') missing.push(key);\n}\nif (body.kind === 'video_summary') {\n  if (!body.summary) missing.push('summary');\n} else {\n  if (!body.swimmer || body.swimmer.canonical_id === undefined) missing.push('swimmer.canonical_id');\n  const terminal = body.kind === 'surfaced' || body.kind === 'exited';\n  if (!terminal && !['critical', 'warning'].includes(body.severity)) missing.push('severity');\n}\nif (missing.length) {\n  return [{ json: { valid: false, reason: 'missing or invalid: ' + missing.join(', ') } }];\n}\n\nconst swimmer = body.swimmer || {};\nconst frame = (body.media && body.media.frame) || null;\nconst link = (body.ack && body.ack.link) || null;\nconst zone = (body.location && body.location.zone) || 'pool, see the attached frame';\nconst source = body.source || {};\n\nconst lines = [\n  (body.severity === 'critical' ? 'CRITICAL' : 'WARNING') + ' - swimmer #' + swimmer.canonical_id,\n  'Where: ' + zone,\n];\nif (swimmer.submerged_sec) lines.push('Underwater: ' + Number(swimmer.submerged_sec).toFixed(1) + 's');\nlines.push('Event: ' + body.event_type + (body.state ? ' (' + body.state + ')' : ''));\nif (swimmer.confidence !== undefined && swimmer.confidence !== null) {\n  lines.push('Confidence: ' + Math.round(Number(swimmer.confidence) * 100) + '% - risk '\n             + Number(swimmer.risk_score || 0).toFixed(2));\n}\nlines.push('At: ' + new Date(Number(body.occurred_at_epoch) * 1000).toISOString().slice(11, 19)\n           + ' UTC - ' + (source.source_id || 'camera') + ' frame ' + (source.frame_idx ?? '?'));\nlines.push('Incident: ' + body.incident_id);\n\nreturn [{\n  json: {\n    ...body,\n    valid: true,\n    caption: lines.join('\\n'),\n    zone,\n    has_image: !!(frame && frame.b64),\n    image_b64: frame ? frame.b64 : null,\n    ack_link: link ? link.url : null,\n    ack_ttl_sec: (body.ack && body.ack.ttl_sec) || 3600,\n    terminal_kind: (body.kind === 'surfaced' || body.kind === 'exited') ? body.kind : null,\n    lifeguard_chat: $env.LIFEGUARD_CHAT_ID,\n    supervisor_chat: $env.SUPERVISOR_CHAT_ID,\n    supervisor_email: $env.SUPERVISOR_EMAIL,\n  },\n}];"
+      },
+      "id": "317c4ba7-4a08-5879-90e2-f04fbe5a1eb0",
+      "name": "Normalize incident",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        0
+      ],
+      "notes": "Step 1. Validates the body and builds the channel-independent message text.",
+      "notesInFlow": false
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c5199004",
+              "leftValue": "={{ $json.valid }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "f06ccca5-4179-532c-9c0f-be6be51fa9c3",
+      "name": "Valid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        460,
+        0
+      ],
+      "notes": "A malformed body is rejected before it can touch Postgres or Sheets.",
+      "notesInFlow": false
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ ok: false, error: $json.reason }) }}",
+        "options": {
+          "responseCode": 400
+        }
+      },
+      "id": "41a99c8c-92ea-5321-a2d3-14d5c43b0541",
+      "name": "Respond 400",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        680,
+        140
+      ],
+      "notes": "The emitter retries 5xx, never 4xx: a bad payload will not get better.",
+      "notesInFlow": false
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "f9db832b",
+                    "leftValue": "={{ $json.kind }}",
+                    "rightValue": "incident",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "singleValue": true
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "incident"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "9b292160",
+                    "leftValue": "={{ $json.kind }}",
+                    "rightValue": "surfaced",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "singleValue": true
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "terminal"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "64a35754",
+                    "leftValue": "={{ $json.kind }}",
+                    "rightValue": "video_summary",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "singleValue": true
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "summary"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra",
+          "renameFallbackOutput": "unmatched"
+        }
+      },
+      "id": "d7891e5a-2c65-58dd-83f6-7183e0cc6ffe",
+      "name": "Route by kind",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3,
+      "position": [
+        680,
+        -40
+      ],
+      "notes": "incident / surfaced or exited / video_summary.",
+      "notesInFlow": false
+    },
+    {
+      "parameters": {
+        "content": "STEP 2 - dedupe, then log OPEN in Google Sheets\n\ndd_incident_events has a primary key on event_key, so a repeated POST is\ndropped by the database, not by a read-then-write check. dd_incidents holds\none row per incident and is the authority for state; the sheet is its\nhuman-readable projection.",
+        "height": 230,
+        "width": 470,
+        "color": 5
+      },
+      "id": "e7fb355c-8bf8-5895-b7aa-e845e2caa22c",
+      "name": "Note: STEP 2 - dedupe, then log OPEN in Google Sheets",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        900,
+        -440
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "WITH ins AS (\n  INSERT INTO dd_incident_events (event_key, incident_id, event_type, occurred_at)\n  VALUES ($1, $2, $3, to_timestamp($4::numeric / 1000.0))\n  ON CONFLICT (event_key) DO NOTHING\n  RETURNING event_key\n)\nSELECT EXISTS (SELECT 1 FROM ins) AS fresh, $1::text AS event_key;",
+        "options": {
+          "queryReplacement": "={{ $json.event_key }}, {{ $json.incident_id }}, {{ $json.event_type }}, {{ $json.occurred_at_epoch * 1000 }}"
+        }
+      },
+      "id": "2ce294b2-0755-53a7-8cc5-654fc2cb04a8",
+      "name": "Ledger: claim event",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.4,
+      "position": [
+        900,
+        60
+      ],
+      "notes": "credential: Postgres (drowning-ledger). Atomic dedupe; the statement always returns exactly one row.",
+      "notesInFlow": false
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "b14d54ee",
+              "leftValue": "={{ $json.fresh }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "c5848ef0-0b32-5b7a-afd4-e7114bf97f9e",
+      "name": "Event is new?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1120,
+        60
+      ],
+      "notes": "fresh = false means this exact delivery was already recorded.",
+      "notesInFlow": false
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT incident_id, status, sheet_synced, severity FROM dd_incidents WHERE incident_id = $1;",
+        "options": {
+          "queryReplacement": "={{ $('Normalize incident').first().json.incident_id }}"
+        }
+      },
+      "id": "8bacefb0-174b-57c7-b6a1-aa1bfe70e6ae",
+      "name": "Ledger: read incident",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.4,
+      "position": [
+        1340,
+        200
+      ],
+      "notes": "credential: Postgres (drowning-ledger). A duplicate still has to know whether the sheet row exists.",
+      "notesInFlow": false
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "9795ca76",
+              "leftValue": "={{ $json.sheet_synced }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "false"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "48f6cd64-7300-5872-9189-f02f9af68b05",
+      "name": "Sheet row missing?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1560,
+        200
+      ],
+      "notes": "True when an earlier attempt wrote the ledger row but not the sheet row.",
+      "notesInFlow": false
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $env.DROWNING_SHEET_ID }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "={{ $env.DROWNING_SHEET_TAB || 'Incidents' }}",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "incident_id": "={{ $('Normalize incident').first().json.incident_id }}",
+            "opened_at": "={{ $('Normalize incident').first().json.occurred_at }}",
+            "status": "OPEN",
+            "severity": "={{ $('Normalize incident').first().json.severity }}",
+            "swimmer_id": "={{ $('Normalize incident').first().json.swimmer.canonical_id }}",
+            "state": "={{ $('Normalize incident').first().json.state }}",
+            "event_type": "={{ $('Normalize incident').first().json.event_type }}",
+            "location": "={{ $('Normalize incident').first().json.zone }}",
+            "run_id": "={{ $('Normalize incident').first().json.run_id }}"
+          },
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {}
+      },
+      "id": "ceef0016-f7b1-5a21-a080-db331bb0a278",
+      "name": "Sheets: repair OPEN row",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1780,
+        120
+      ],
+      "notes": "credential: Google Sheets (drowning-sheets). Writes the row the first attempt lost.",
+      "notesInFlow": false
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE dd_incidents SET sheet_synced = TRUE WHERE incident_id = $1;",
+        "options": {
+          "queryReplacement": "={{ $('Normalize incident').first().json.incident_id }}"
+        }
+      },
+      "id": "328ab7b1-deec-5c72-a200-ed75cbde0c6f",
+      "name": "Ledger: mark sheet synced (repair)",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.4,
+      "position": [
+        2000,
+        120
+      ],
+      "notes": "credential: Postgres (drowning-ledger).",
+      "notesInFlow": false
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ ok: true, duplicate: true, incident_id: $('Normalize incident').first().json.incident_id }) }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "abda6aa5-622e-57b0-974e-19e4b0914ea1",
+      "name": "Respond 200 duplicate",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        2220,
+        200
+      ],
+      "notes": "200, not 409: the emitter should stop retrying, and nothing went wrong.",
+      "notesInFlow": false
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "WITH prev AS (\n  SELECT severity, alert_message_id FROM dd_incidents WHERE incident_id = $1\n)\nINSERT INTO dd_incidents (\n  incident_id, run_id, swimmer_id, event_type, state, severity, status,\n  created_at, first_event_at, last_event_at, escalation_window_sec, payload_json\n) VALUES ($1, $2, $3, $4, $5, $6, 'OPEN', now(), now(), now(), $7, $8::jsonb)\nON CONFLICT (incident_id) DO UPDATE SET\n  last_event_at = now(),\n  state         = EXCLUDED.state,\n  event_type    = EXCLUDED.event_type,\n  severity      = CASE WHEN EXCLUDED.severity = 'critical' THEN 'critical' ELSE dd_incidents.severity END\nRETURNING incident_id,\n          (xmax = 0) AS inserted,\n          (SELECT severity FROM prev) AS previous_severity,\n          (SELECT alert_message_id FROM prev) AS alert_message_id,\n          severity, status;",
+        "options": {
+          "queryReplacement": "={{ $json.incident_id }}, {{ $json.run_id || 'run' }}, {{ $json.swimmer.canonical_id }}, {{ $json.event_type }}, {{ $json.state || '' }}, {{ $json.severity || 'warning' }}, {{ $json.escalation_window_sec || 8 }}, {{ JSON.stringify($json) }}"
+        }
+      },
+      "id": "bde6658b-3747-5267-b5f9-976e32608fa8",
+      "name": "Ledger: upsert incident",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.4,
+      "position": [
+        1340,
+        60
+      ],
+      "notes": "credential: Postgres (drowning-ledger). xmax = 0 is the insert test; previous_severity is what makes an upgrade detectable.",
+      "notesInFlow": false
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Step 3 decision: does this event need a message, and how is the ACK signed?\n// The upsert returned whether the row is new and what the previous severity was,\n// so a severity upgrade alerts again while a repeat of the same state does not.\nconst crypto = require('crypto');\nconst item = $input.first().json;\nconst row = $('Ledger: upsert incident').first().json;\nconst isNew = row.inserted === true;\nconst previousSeverity = row.previous_severity || null;\nconst upgrade = item.severity === 'critical' && previousSeverity !== 'critical';\nconst needsDispatch = isNew || upgrade;\n\nlet callbackData = null;\nconst secret = $env.ACK_SIGNING_SECRET || '';\nif (needsDispatch && secret) {\n  // Same algorithm as src/ack_tokens.py:callback_signature. The incident id is\n  // inside the signed material, and Telegram's 64-byte limit is enforced here\n  // rather than discovered at send time.\n  const sig = crypto.createHmac('sha256', secret).update(item.incident_id).digest('hex').slice(0, 16);\n  callbackData = 'ack:' + item.incident_id + ':' + sig;\n  if (Buffer.byteLength(callbackData) > 64) {\n    throw new Error('callback_data is over 64 bytes; shorten the incident id');\n  }\n}\n\nreturn [{\n  json: {\n    ...item,\n    is_new: isNew,\n    needs_dispatch: needsDispatch,\n    previous_severity: previousSeverity,\n    callback_data: callbackData,\n    escalation_window_sec: Number($env.ESCALATION_WINDOW_SEC || 8),\n  },\n}];"
+      },
+      "id": "8b72ca5d-a6ce-5701-8cd6-50f8afb22da9",
+      "name": "Decide dispatch",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1560,
+        60
+      ],
+      "notes": "Step 3. New incident or severity upgrade means send; also signs the ACK callback data.",
+      "notesInFlow": false
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "d90063f6",
+              "leftValue": "={{ $json.needs_dispatch }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "b82b01e3-fcab-5c83-800c-f88e29e5d5dd",
+      "name": "Needs an alert?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1780,
+        60
+      ],
+      "notes": "A repeat of the same state does not send a second message.",
+      "notesInFlow": false
+    },
+    {
+      "parameters": {
+        "content": "STEP 3 - the alert, and the only clock that matters\n\ndispatched_at is stamped immediately BEFORE the channel call and is written\nonce (WHERE dispatched_at IS NULL). escalate_due_at = dispatched_at +\nESCALATION_WINDOW_SEC. Delivery confirmation is never consulted, so a slow\nor failed send cannot buy the lifeguard extra time.",
+        "height": 240,
+        "width": 490,
+        "color": 5
+      },
+      "id": "7a8d8a05-1ecc-516d-b08e-84fc26bf7e6e",
+      "name": "Note: STEP 3 - the alert, and the only clock that matters",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2000,
+        -440
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE dd_incidents\n   SET dispatched_at = now(),\n       escalate_due_at = now() + ($2::numeric * interval '1 second')\n WHERE incident_id = $1 AND dispatched_at IS NULL\nRETURNING incident_id, dispatched_at, escalate_due_at;",
+        "options": {
+          "queryReplacement": "={{ $json.incident_id }}, {{ $json.escalation_window_sec }}"
+        }
+      },
+      "id": "6caaf602-5798-50c6-b89e-aff64866ccab",
+      "name": "Ledger: stamp dispatch",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.4,
+      "position": [
+        2000,
+        60
+      ],
+      "notes": "credential: Postgres (drowning-ledger). The escalation window starts here, once.",
+      "notesInFlow": false
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Telegram takes the frame as binary, not base64. WAHA takes base64 directly,\n// so this only prepares the Telegram path and leaves the JSON untouched.\nconst item = $input.first().json;\nif (!item.has_image) return [{ json: item }];\nreturn [{\n  json: item,\n  binary: {\n    data: {\n      data: item.image_b64,\n      mimeType: 'image/jpeg',\n      fileName: 'incident-' + item.incident_id + '.jpg',\n    },\n  },\n}];"
+      },
+      "id": "6a5959f4-ca7f-5f89-be90-d014d8825429",
+      "name": "Prepare alert media",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2220,
+        60
+      ],
+      "notes": "base64 frame -> n8n binary, for the Telegram photo.",
+      "notesInFlow": false
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "4a850b9a",
+                    "leftValue": "={{ $env.CHANNEL || 'telegram' }}",
+                    "rightValue": "telegram",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "singleValue": true
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "telegram"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "ee4981fd",
+                    "leftValue": "={{ $env.CHANNEL || 'telegram' }}",
+                    "rightValue": "whatsapp",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "singleValue": true
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "whatsapp"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "ee4981fd",
+                    "leftValue": "={{ $env.CHANNEL || 'telegram' }}",
+                    "rightValue": "waha",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "singleValue": true
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "whatsapp"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra",
+          "renameFallbackOutput": "unmatched"
+        }
+      },
+      "id": "7823bc97-30a2-5772-9976-21ca8f1f73f3",
+      "name": "Channel switch",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3,
+      "position": [
+        2440,
+        60
+      ],
+      "notes": "One interface, two implementations. telegram is the working path; whatsapp is the documented adapter.",
+      "notesInFlow": false
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.lifeguard_chat }}",
+        "operation": "sendPhoto",
+        "binaryData": true,
+        "binaryPropertyName": "data",
+        "additionalFields": {
+          "caption": "={{ $json.caption }}",
+          "replyMarkup": "inlineKeyboard",
+          "inlineKeyboard": {
+            "rows": [
+              {
+                "row": {
+                  "buttons": [
+                    {
+                      "text": "✅ I'm responding",
+                      "additionalFields": {
+                        "callback_data": "={{ $json.callback_data }}"
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      },
+      "id": "bc40ff76-4071-518c-acc4-a5af44482f05",
+      "name": "Telegram: send alert",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2660,
+        -60
+      ],
+      "notes": "credential: Telegram (drowning-bot). The button carries ack:<incident>:<sig>; the tap returns as a callback_query.",
+      "notesInFlow": false,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.WAHA_BASE_URL }}/api/sendImage",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ session: ($env.WAHA_SESSION || 'default'), chatId: ($json.lifeguard_chat.includes('@') ? $json.lifeguard_chat : $json.lifeguard_chat + '@c.us'), file: { data: $json.image_b64 }, caption: $json.caption + '\\n\\nAcknowledge: ' + $json.ack_link }) }}",
+        "options": {
+          "timeout": 15000,
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "9bff6e83-f3ff-5d11-9e88-e06c3a6b9133",
+      "name": "WAHA: send alert",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2660,
+        120
+      ],
+      "notes": "credential: WAHA API key (Header Auth). Adapter only: no buttons, so the ACK is the signed link.",
+      "notesInFlow": false,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "60378002",
+              "leftValue": "={{ $json.error }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "empty"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "a0d91823-bec8-5bbb-a736-644aad143882",
+      "name": "Alert delivered?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2880,
+        60
+      ],
+      "notes": "Both send nodes continue on error, so this decides which ledger row is written.",
+      "notesInFlow": false
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE dd_incidents\n   SET alert_message_id = $2, alert_chat_id = $3, alert_sent_at = now(), alert_error = NULL\n WHERE incident_id = $1\nRETURNING incident_id;",
+        "options": {
+          "queryReplacement": "={{ $('Decide dispatch').first().json.incident_id }}, {{ $json.message_id || $json.id || 'sent' }}, {{ $('Decide dispatch').first().json.lifeguard_chat }}"
+        }
+      },
+      "id": "ffcd419d-36a9-5303-9f3a-9f04d270662c",
+      "name": "Ledger: alert sent",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.4,
+      "position": [
+        3100,
+        -20
+      ],
+      "notes": "credential: Postgres (drowning-ledger).",
+      "notesInFlow": false
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE dd_incidents SET alert_error = $2 WHERE incident_id = $1\nRETURNING incident_id, dispatched_at;",
+        "options": {
+          "queryReplacement": "={{ $('Decide dispatch').first().json.incident_id }}, {{ JSON.stringify($json.error) }}"
+        }
+      },
+      "id": "8f080b77-5c7d-5f47-bde5-28c2ef58beb7",
+      "name": "Ledger: alert failed",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.4,
+      "position": [
+        3100,
+        140
+      ],
+      "notes": "credential: Postgres (drowning-ledger). An alert nobody received must not be waited on.",
+      "notesInFlow": false
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "196d6890",
+              "leftValue": "={{ $('Decide dispatch').first().json.is_new }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "false"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "5fd14061-eb5e-577f-990b-7372c8d7bbce",
+      "name": "Row exists?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        3320,
+        -20
+      ],
+      "notes": "False branch: the incident already has a row, so update it instead of appending.",
+      "notesInFlow": false
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// One row, exactly the columns of the Incidents sheet. Every Sheets node uses\n// autoMapInputData, so nothing here depends on a column mapping that would have\n// to be re-picked by hand after every import.\nconst d = $('Decide dispatch').first().json;\nreturn [{ json: {\n  incident_id: d.incident_id,\n  opened_at: d.occurred_at,\n  status: 'OPEN',\n  severity: d.severity,\n  swimmer_id: d.swimmer ? d.swimmer.canonical_id : null,\n  state: d.state || '',\n  event_type: d.event_type,\n  location: d.zone || '',\n  dispatched_at: $('Ledger: stamp dispatch').first().json.dispatched_at || '',\n  run_id: d.run_id || '',\n  image_ref: d.has_image ? 'frame attached' : '',\n} }];"
+      },
+      "id": "a8162052-4475-54e1-a59d-2c4b4bb648da",
+      "name": "Sheet row: open",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3540,
+        -120
+      ],
+      "notes": "Builds exactly the sheet's columns; the Sheets node maps them automatically.",
+      "notesInFlow": false
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $env.DROWNING_SHEET_ID }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "={{ $env.DROWNING_SHEET_TAB || 'Incidents' }}",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {}
+      },
+      "id": "a73490ce-48dc-546a-b091-1d7645744495",
+      "name": "Sheets: append OPEN",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        3760,
+        -120
+      ],
+      "notes": "credential: Google Sheets (drowning-sheets). One row per incident, status OPEN.",
+      "notesInFlow": false
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE dd_incidents SET sheet_synced = TRUE, sheet_row = $2 WHERE incident_id = $1;",
+        "options": {
+          "queryReplacement": "={{ $('Decide dispatch').first().json.incident_id }}, {{ $json.row_number || 0 }}"
+        }
+      },
+      "id": "2f11dda5-4cb7-5905-8a22-2b924d50b74a",
+      "name": "Ledger: mark sheet synced",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.4,
+      "position": [
+        3980,
+        -120
+      ],
+      "notes": "credential: Postgres (drowning-ledger). If this never runs, a duplicate retry repairs the row.",
+      "notesInFlow": false
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// A repeat event on an incident that already has a row: advance it in place.\nconst d = $('Decide dispatch').first().json;\nreturn [{ json: {\n  incident_id: d.incident_id,\n  status: 'OPEN',\n  severity: d.severity,\n  state: d.state || '',\n  event_type: d.event_type,\n} }];"
+      },
+      "id": "1639a274-a015-51e7-a01b-e1f558e3681f",
+      "name": "Sheet row: touch",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3540,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $env.DROWNING_SHEET_ID }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "={{ $env.DROWNING_SHEET_TAB || 'Incidents' }}",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [
+            "incident_id"
+          ],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {}
+      },
+      "id": "b3d7c9de-b53f-569d-b345-31f8443bf101",
+      "name": "Sheets: update row",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        3760,
+        80
+      ],
+      "notes": "credential: Google Sheets (drowning-sheets). Matches on incident_id, never on a row position.",
+      "notesInFlow": false
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ ok: true, incident_id: $('Decide dispatch').first().json.incident_id, dispatched: $('Decide dispatch').first().json.needs_dispatch }) }}",
+        "options": {
+          "responseCode": 202
+        }
+      },
+      "id": "6a6c23fd-7d12-51c9-bb02-86fa6ecdcf5e",
+      "name": "Respond 200 accepted",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        4200,
+        0
+      ],
+      "notes": "202: the incident is recorded and the alert is on its way.",
+      "notesInFlow": false
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE dd_incidents\n   SET surfaced_at = CASE WHEN $2 = 'surfaced' THEN now() ELSE surfaced_at END,\n       status = CASE WHEN $2 = 'surfaced' THEN 'CLOSED_SURFACED' ELSE 'CLOSED_EXITED' END,\n       closed_at = now(),\n       close_reason = CASE WHEN $2 = 'surfaced' THEN 'swimmer_surfaced' ELSE 'swimmer_left_frame' END\n WHERE incident_id = $1 AND status IN ('OPEN', 'ESCALATED')\nRETURNING incident_id, status;",
+        "options": {
+          "queryReplacement": "={{ $json.incident_id }}, {{ $json.terminal_kind }}"
+        }
+      },
+      "id": "caffb40e-28e5-5cbe-a42d-5864e525e006",
+      "name": "Ledger: close from pipeline",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.4,
+      "position": [
+        900,
+        -180
+      ],
+      "notes": "credential: Postgres (drowning-ledger). SURFACED_RECOVERY and BOUNDARY_EXIT close the timer.",
+      "notesInFlow": false
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const inc = $input.first().json;\nreturn [{ json: { incident_id: inc.incident_id, status: inc.status } }];"
+      },
+      "id": "a7cd12fc-894a-5e08-ad3c-ece915f7ae76",
+      "name": "Sheet row: terminal",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        -180
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $env.DROWNING_SHEET_ID }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "={{ $env.DROWNING_SHEET_TAB || 'Incidents' }}",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [
+            "incident_id"
+          ],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {}
+      },
+      "id": "287f85d0-4c33-5317-857e-24e6a1b86a70",
+      "name": "Sheets: mark terminal",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1340,
+        -180
+      ],
+      "notes": "credential: Google Sheets (drowning-sheets).",
+      "notesInFlow": false
+    },
+    {
+      "parameters": {
+        "content": "STEP 4 - the escalation\n\nWait resumes at the dispatch timestamp + ESCALATION_WINDOW_SEC. On wake it\nre-reads the SHEET, as specified: a row a human already closed means the\nincident is handled. Then one UPDATE ... WHERE status='OPEN' claims the\nescalation, so the Wait path and the watchdog can never page twice.\nThe watchdog exists because an 8 s Wait lives in n8n's memory: a restart\nwould lose it.",
+        "height": 250,
+        "width": 480,
+        "color": 5
+      },
+      "id": "f4b3cb29-6573-5147-abf2-fce65a5e1990",
+      "name": "Note: STEP 4 - the escalation",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        3320,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "resume": "timeInterval",
+        "amount": "={{ $('Decide dispatch').first().json.escalation_window_sec }}",
+        "unit": "seconds"
+      },
+      "id": "c185b128-d28f-5488-8338-269451f84188",
+      "name": "Wait: escalation window",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        3320,
+        540
+      ],
+      "notes": "The fast path. Armed at dispatch, not at delivery.",
+      "notesInFlow": false,
+      "webhookId": "c2a1f0d4-8b3e-4c77-9f10-2b6d7e8a9c21"
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $env.DROWNING_SHEET_ID }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "={{ $env.DROWNING_SHEET_TAB || 'Incidents' }}",
+          "mode": "name"
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "incident_id",
+              "lookupValue": "={{ $('Decide dispatch').first().json.incident_id }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "c47c7f21-f2b8-5246-95f9-042e0a423235",
+      "name": "Sheets: read incident",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        3540,
+        540
+      ],
+      "notes": "credential: Google Sheets (drowning-sheets). Step 4's re-check of the sheet.",
+      "notesInFlow": false,
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c0a1",
+              "leftValue": "={{ $json.status }}",
+              "rightValue": "OPEN",
+              "operator": {
+                "type": "string",
+                "operation": "equals",
+                "singleValue": true
+              }
+            },
+            {
+              "id": "c0a2",
+              "leftValue": "={{ $json.status }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "empty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "or"
+        },
+        "options": {}
+      },
+      "id": "2c9fb173-6a49-59ad-b2a9-5bab8c39689b",
+      "name": "Sheet not closed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        3760,
+        540
+      ],
+      "notes": "Escalates unless the sheet explicitly says closed, so a failed read cannot silence an escalation.",
+      "notesInFlow": false
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE dd_incidents SET status = 'CLOSED_MANUAL', closed_at = now(), close_reason = 'closed_in_sheet' WHERE incident_id = $1 AND status IN ('OPEN','ESCALATED') RETURNING incident_id, status;",
+        "options": {
+          "queryReplacement": "={{ $('Decide dispatch').first().json.incident_id }}"
+        }
+      },
+      "id": "ac5ec97a-0f0a-5f3c-8a9a-a355b1472560",
+      "name": "Ledger: close as manual",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.4,
+      "position": [
+        3980,
+        660
+      ],
+      "notes": "credential: Postgres (drowning-ledger). A human closed the row, so the ledger follows.",
+      "notesInFlow": false
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "WITH claimed AS (\n  UPDATE dd_incidents\n     SET status = 'ESCALATED', escalated_at = now()\n   WHERE incident_id = $1\n     AND status = 'OPEN'\n     AND acked_at IS NULL\n     AND escalate_due_at IS NOT NULL\n     AND escalate_due_at <= now()\n     AND (surfaced_at IS NULL OR $2::boolean)\n  RETURNING *\n)\nSELECT EXISTS (SELECT 1 FROM claimed) AS claimed,\n       (SELECT row_to_json(c) FROM claimed c) AS incident;",
+        "options": {
+          "queryReplacement": "={{ $('Decide dispatch').first().json.incident_id }}, {{ $env.ESCALATE_IF_SURFACED === 'true' }}"
+        }
+      },
+      "id": "e3b85b6e-c8d1-5a29-877f-e8a051414e23",
+      "name": "Ledger: claim escalation",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.4,
+      "position": [
+        3980,
+        540
+      ],
+      "notes": "credential: Postgres (drowning-ledger). The claim is the lock: whoever updates the row pages the supervisor.",
+      "notesInFlow": false
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "WITH claimed AS (\n  UPDATE dd_incidents\n     SET status = 'ESCALATED', escalated_at = now()\n   WHERE incident_id = $1 AND status = 'OPEN' AND acked_at IS NULL\n  RETURNING *\n)\nSELECT EXISTS (SELECT 1 FROM claimed) AS claimed,\n       (SELECT row_to_json(c) FROM claimed c) AS incident;",
+        "options": {
+          "queryReplacement": "={{ $('Decide dispatch').first().json.incident_id }}"
+        }
+      },
+      "id": "9af0cdab-8542-5e3b-8a53-8df9a802247d",
+      "name": "Ledger: force escalation",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.4,
+      "position": [
+        3320,
+        340
+      ],
+      "notes": "credential: Postgres (drowning-ledger). Used when the alert itself could not be delivered: waiting out the window would be theatre.",
+      "notesInFlow": false
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "76176e3f",
+              "leftValue": "={{ $json.claimed }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "b23bdc40-3666-5d9a-a379-9fbb945a6fa3",
+      "name": "Escalation claimed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        4200,
+        540
+      ],
+      "notes": "False: the lifeguard acknowledged, the swimmer surfaced, or another timer got there first.",
+      "notesInFlow": false
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// One item per incident that still needs a supervisor page.\nconst out = [];\nfor (const item of $input.all()) {\n  const inc = item.json.incident || item.json;\n  if (!inc || !inc.incident_id) continue;\n  const payload = inc.payload_json || {};\n  const zone = (payload.location && payload.location.zone) || 'see the sheet';\n  const lines = [\n    'ESCALATION - no acknowledgement',\n    'Swimmer #' + inc.swimmer_id + ' - ' + zone,\n    'Event: ' + inc.event_type + (inc.state ? ' (' + inc.state + ')' : ''),\n    'Dispatched ' + (inc.dispatched_at || 'unknown') + ', still open after '\n      + inc.escalation_window_sec + 's.',\n    'Incident: ' + inc.incident_id,\n  ];\n  out.push({ json: { ...inc, text: lines.join('\\n') } });\n}\nreturn out;"
+      },
+      "id": "874c3c4c-7f11-5d9f-b4c1-c7b0e3823f7c",
+      "name": "Escalation message",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4420,
+        540
+      ],
+      "notes": "One message per claimed incident; shared by the Wait path and the watchdog.",
+      "notesInFlow": false
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $env.SUPERVISOR_CHAT_ID }}",
+        "operation": "sendMessage",
+        "text": "={{ $json.text }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "bebde0ab-97ae-50a0-97d2-e47ae987c5de",
+      "name": "Telegram: escalate supervisor",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        4640,
+        540
+      ],
+      "notes": "credential: Telegram (drowning-bot). A second chat id, set separately from the lifeguard's.",
+      "notesInFlow": false,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $env.SUPERVISOR_EMAIL }}",
+        "subject": "={{ '[drowning] escalation: swimmer #' + $json.swimmer_id + ' not acknowledged' }}",
+        "emailType": "text",
+        "message": "={{ $json.text + '\\n\\nSheet status at escalation: ' + ($json.status || 'unknown') + '\\nWindow: ' + $json.escalation_window_sec + 's from dispatch' + '\\n\\nThis escalation is automatic. Acknowledging the incident in the alert thread closes it.' }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "3a5f9d24-9191-5542-9559-c9289dbf9223",
+      "name": "Gmail: escalate",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        4860,
+        540
+      ],
+      "notes": "credential: Gmail (drowning-mail). Email stays in the design: it reaches a supervisor who is not on the messenger.",
+      "notesInFlow": false,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE dd_incidents SET escalation_sent_at = now() WHERE incident_id = $1 RETURNING incident_id, escalated_at;",
+        "options": {
+          "queryReplacement": "={{ $json.incident_id }}"
+        }
+      },
+      "id": "d1d3f334-4f91-5f68-af9b-8176f68c3855",
+      "name": "Ledger: escalation sent",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.4,
+      "position": [
+        5080,
+        540
+      ],
+      "notes": "credential: Postgres (drowning-ledger). Left NULL when both sends failed, so the watchdog retries.",
+      "notesInFlow": false
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const inc = $input.first().json;\nreturn [{ json: { incident_id: inc.incident_id, status: 'ESCALATED', escalated_at: inc.escalated_at } }];"
+      },
+      "id": "513faf03-f139-5513-9556-0258227916ad",
+      "name": "Sheet row: escalated",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5300,
+        540
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $env.DROWNING_SHEET_ID }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "={{ $env.DROWNING_SHEET_TAB || 'Incidents' }}",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [
+            "incident_id"
+          ],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {}
+      },
+      "id": "7f39717c-0fd6-5b07-93ec-1cc20572603b",
+      "name": "Sheets: mark escalated",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        5520,
+        540
+      ],
+      "notes": "credential: Google Sheets (drowning-sheets).",
+      "notesInFlow": false
+    },
+    {
+      "parameters": {
+        "content": "STEP 5 - the acknowledgement\n\nThe inline button carries ack:<incident>:<signature>. The trigger only\nreceives taps on this bot's own messages, and 'Verify callback' re-checks the\nsignature and that the tap came from the lifeguard chat. The response time is\nwritten by one UPDATE ... WHERE acked_at IS NULL, so a second tap cannot\noverwrite it.",
+        "height": 250,
+        "width": 480,
+        "color": 5
+      },
+      "id": "7b233391-4409-52dd-992a-ed40b308d6f2",
+      "name": "Note: STEP 5 - the acknowledgement",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2880,
+        760
+      ]
+    },
+    {
+      "parameters": {
+        "updates": [
+          "callback_query"
+        ],
+        "additionalFields": {}
+      },
+      "id": "c537870d-f4e7-5132-8f24-2ea957ec193b",
+      "name": "Telegram: ACK callback",
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        2880,
+        880
+      ],
+      "notes": "credential: Telegram (drowning-bot). Point the bot webhook at this workflow, or use polling.",
+      "notesInFlow": false,
+      "webhookId": "d4e5f607-1a2b-4c3d-8e9f-0a1b2c3d4e5f"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Step 5, first half: the button tap. Everything that names an incident comes\n// from the signed callback_data, and the chat that tapped has to be the chat the\n// alert went to. A forged or replayed payload stops here.\nconst crypto = require('crypto');\nconst update = $input.first().json;\nconst cb = update.callback_query || {};\nconst data = cb.data || '';\nconst chatId = String((cb.message && cb.message.chat && cb.message.chat.id) ?? '');\nconst lifeguardChat = String($env.LIFEGUARD_CHAT_ID || '');\n\nconst reject = (reason) => [{ json: { valid: false, reason, callback_query_id: cb.id || null } }];\n\nif (!data.startsWith('ack:')) return reject('not an acknowledgement button');\nconst parts = data.split(':');\nif (parts.length !== 3) return reject('callback data is malformed');\nconst incidentId = parts[1];\nconst secret = $env.ACK_SIGNING_SECRET || '';\nconst expected = crypto.createHmac('sha256', secret).update(incidentId).digest('hex').slice(0, 16);\nconst provided = Buffer.from(parts[2], 'utf8');\nconst want = Buffer.from(expected, 'utf8');\nif (provided.length !== want.length || !crypto.timingSafeEqual(provided, want)) {\n  return reject('callback signature does not match');\n}\nif (lifeguardChat && chatId !== lifeguardChat) {\n  return reject('tap came from chat ' + chatId + ', the alert went to ' + lifeguardChat);\n}\n\nreturn [{\n  json: {\n    valid: true,\n    incident_id: incidentId,\n    callback_query_id: cb.id || null,\n    chat_id: chatId,\n    from_id: String((cb.from && cb.from.id) ?? ''),\n  },\n}];"
+      },
+      "id": "5b50de44-4e89-5c18-8fd2-dbf8fd42ff78",
+      "name": "Verify callback",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3100,
+        880
+      ],
+      "notes": "Step 5. Signature, incident id and source chat are all checked before the ledger is touched.",
+      "notesInFlow": false
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c5199004",
+              "leftValue": "={{ $json.valid }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "7597c854-c461-5e7a-a1bc-6bb0930f69f7",
+      "name": "Callback valid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        3320,
+        880
+      ],
+      "notes": "A rejected tap still answers the query so the button stops spinning.",
+      "notesInFlow": false
+    },
+    {
+      "parameters": {
+        "resource": "callback",
+        "operation": "answerQuery",
+        "queryId": "={{ $json.callback_query_id }}",
+        "additionalFields": {
+          "text": "={{ 'Not accepted: ' + $json.reason }}",
+          "showAlert": true
+        }
+      },
+      "id": "8ebd567f-4cdb-5f0c-a2c0-bbae17a88245",
+      "name": "Telegram: answer rejected",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        3540,
+        1000
+      ],
+      "notes": "credential: Telegram (drowning-bot).",
+      "notesInFlow": false
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "WITH claimed AS (\n  UPDATE dd_incidents\n     SET acked_at = now(),\n         acked_by = $2,\n         ack_source = 'telegram_callback',\n         response_sec = EXTRACT(EPOCH FROM (now() - dispatched_at)),\n         status = CASE WHEN status = 'ESCALATED' THEN 'CLOSED_LATE_ACK' ELSE 'CLOSED_ACKED' END,\n         closed_at = now(),\n         close_reason = CASE WHEN status = 'ESCALATED' THEN 'lifeguard_ack_late' ELSE 'lifeguard_ack' END\n   WHERE incident_id = $1 AND acked_at IS NULL\n  RETURNING *\n)\nSELECT EXISTS (SELECT 1 FROM claimed) AS claimed,\n       (SELECT row_to_json(c) FROM claimed c) AS incident,\n       (SELECT to_char(acked_at, 'HH24:MI:SS') FROM dd_incidents WHERE incident_id = $1) AS first_ack_at;",
+        "options": {
+          "queryReplacement": "={{ $json.incident_id }}, {{ 'chat:' + $json.chat_id }}"
+        }
+      },
+      "id": "b8e9196e-65cc-52ef-88f6-636083930a5a",
+      "name": "Ledger: claim ack",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.4,
+      "position": [
+        3540,
+        880
+      ],
+      "notes": "credential: Postgres (drowning-ledger). acked_at IS NULL is the idempotency rule for the ACK.",
+      "notesInFlow": false
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "76176e3f",
+              "leftValue": "={{ $json.claimed }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "e8ee77a1-03de-5452-b376-d7b29c489b67",
+      "name": "Ack accepted?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        3760,
+        880
+      ],
+      "notes": "False means this incident already had an acknowledgement; the first one stands.",
+      "notesInFlow": false
+    },
+    {
+      "parameters": {
+        "resource": "callback",
+        "operation": "answerQuery",
+        "queryId": "={{ $('Verify callback').first().json.callback_query_id }}",
+        "additionalFields": {
+          "text": "={{ 'Already acknowledged at ' + $json.first_ack_at }}",
+          "showAlert": false
+        }
+      },
+      "id": "69137425-65c5-5bcf-a210-a1f98c12653b",
+      "name": "Telegram: answer already acked",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        3980,
+        1000
+      ],
+      "notes": "credential: Telegram (drowning-bot). No second report, no overwritten response time.",
+      "notesInFlow": false
+    },
+    {
+      "parameters": {
+        "resource": "callback",
+        "operation": "answerQuery",
+        "queryId": "={{ $('Verify callback').first().json.callback_query_id }}",
+        "additionalFields": {
+          "text": "={{ 'Acknowledged - ' + (Math.round($json.incident.response_sec * 10) / 10) + 's' }}",
+          "showAlert": false
+        }
+      },
+      "id": "9abfb979-8d8a-5ef1-b943-440ab90e6038",
+      "name": "Telegram: answer callback",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        3980,
+        780
+      ],
+      "notes": "credential: Telegram (drowning-bot). Answered first so the button stops spinning immediately.",
+      "notesInFlow": false
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'https://generativelanguage.googleapis.com/v1beta/models/' + ($env.GEMINI_MODEL || 'gemini-2.5-flash') + ':generateContent' }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ contents: [{ parts: [{ text: 'You are writing a one-paragraph incident summary for a pool safety log. Use only these facts, do not speculate, do not assign blame, keep it under 80 words. Facts: ' + JSON.stringify($('Ledger: claim ack').first().json.incident) }] }], generationConfig: { temperature: 0.2, maxOutputTokens: 200 } }) }}",
+        "options": {
+          "timeout": 20000,
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "d44102e2-db47-5c6a-b6f4-0aaaa2b4ae1f",
+      "name": "Gemini: incident summary",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        4200,
+        780
+      ],
+      "notes": "credential: Gemini API key (Header Auth). Optional: 'Summary text' falls back to a template if it fails.",
+      "notesInFlow": false,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Gemini writes the summary; the incident must close whether or not it answers.\nconst response = $input.first().json;\nconst claim = $('Ledger: claim ack').first().json;\nconst inc = claim.incident || {};\nconst text = response.candidates\n  && response.candidates[0]\n  && response.candidates[0].content\n  && response.candidates[0].content.parts\n  && response.candidates[0].content.parts[0]\n  && response.candidates[0].content.parts[0].text;\nconst responseSec = Number(inc.response_sec || 0);\nconst zone = ((inc.payload_json || {}).location || {}).zone || 'the pool';\nconst fallback = 'Swimmer #' + inc.swimmer_id + ' triggered ' + inc.event_type\n  + ' (' + inc.severity + ') at ' + zone + '. Acknowledged after '\n  + responseSec.toFixed(1) + 's; incident ' + inc.status + '.';\nreturn [{ json: {\n  incident: inc,\n  summary: (text && text.trim()) ? text.trim() : fallback,\n  summary_source: (text && text.trim()) ? 'gemini' : 'template',\n} }];"
+      },
+      "id": "c226d08a-4391-5272-a52c-33a6b44502e2",
+      "name": "Summary text",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4420,
+        780
+      ],
+      "notes": "Step 5. Never blocks the close: a Gemini outage produces a factual template summary instead.",
+      "notesInFlow": false
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// The closing row for the sheet, built from the claim so the numbers are the\n// ones the database recorded, not ones recomputed in an expression.\nconst d = $input.first().json;\nconst inc = d.incident;\nreturn [{ json: {\n  incident_id: inc.incident_id,\n  status: inc.status,\n  acked_at: inc.acked_at,\n  response_sec: inc.response_sec,\n  closed_at: inc.closed_at,\n  close_reason: inc.close_reason,\n  acked_by: inc.acked_by,\n  summary: d.summary,\n} }];"
+      },
+      "id": "209e58c5-17f5-5c0c-b967-0540283f52d3",
+      "name": "Sheet row: closed",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4640,
+        780
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $env.DROWNING_SHEET_ID }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "={{ $env.DROWNING_SHEET_TAB || 'Incidents' }}",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [
+            "incident_id"
+          ],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {}
+      },
+      "id": "38bdc198-c601-5a69-acc9-af94b64cb1a8",
+      "name": "Sheets: close row",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        4860,
+        780
+      ],
+      "notes": "credential: Google Sheets (drowning-sheets). Matched by incident_id, so a concurrent incident is untouched.",
+      "notesInFlow": false
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $env.SUPERVISOR_EMAIL }}",
+        "subject": "={{ '[drowning] swimmer #' + $('Summary text').first().json.incident.swimmer_id + ' closed: ' + (Math.round($('Summary text').first().json.incident.response_sec * 10) / 10) + 's' }}",
+        "emailType": "text",
+        "message": "={{ (function (d) { return 'Incident ' + d.incident_id + '\\n\\n' + 'Swimmer: #' + d.swimmer_id + '\\n' + 'Event: ' + d.event_type + ' (state ' + d.state + ')\\n' + 'Dispatched: ' + d.dispatched_at + '\\n' + 'Escalated: ' + (d.escalated_at || 'no') + '\\n' + 'Acknowledged: ' + d.acked_at + '\\n' + 'Response time: ' + d.response_sec + 's\\n' + 'Closed as: ' + d.status + ' (' + d.close_reason + ')\\n' + 'Acknowledged by: ' + d.acked_by + '\\n\\n' + 'Summary\\n-------\\n' + $('Summary text').first().json.summary; })($('Summary text').first().json.incident) }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "de3c0588-c635-5be4-9364-8cd2874d1368",
+      "name": "Gmail: closing report",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        5080,
+        780
+      ],
+      "notes": "credential: Gmail (drowning-mail). The closing report, with the summary Gemini wrote.",
+      "notesInFlow": false,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $env.LIFEGUARD_CHAT_ID }}",
+        "operation": "sendMessage",
+        "text": "={{ (function (d, s) { return (d.status === 'CLOSED_LATE_ACK' ? 'Late acknowledgement' : 'Acknowledged') + ' - swimmer #' + d.swimmer_id + '\\n' + 'Response time: ' + (Math.round(d.response_sec * 10) / 10) + 's\\n\\n' + s; })($('Summary text').first().json.incident, $('Summary text').first().json.summary) }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "dd09ba52-813f-58e0-9b42-a1a999c44ec7",
+      "name": "Telegram: closure to lifeguard",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        5300,
+        780
+      ],
+      "notes": "credential: Telegram (drowning-bot). Confirms the tap and states the response time.",
+      "notesInFlow": false,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "*/30 * * * * *"
+            }
+          ]
+        }
+      },
+      "id": "1728cc87-c3e0-55fd-b40b-d9eebf3a3933",
+      "name": "Schedule: watchdog",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        2880,
+        1160
+      ],
+      "notes": "Every 30 s: escalations the Wait node lost to a restart, and escalations whose sends failed.",
+      "notesInFlow": false
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "WITH due AS (\n  UPDATE dd_incidents\n     SET status = 'ESCALATED', escalated_at = COALESCE(escalated_at, now())\n   WHERE status = 'OPEN'\n     AND escalate_due_at IS NOT NULL\n     AND escalate_due_at <= now()\n     AND acked_at IS NULL\n     AND (surfaced_at IS NULL OR $1::boolean)\n  RETURNING *\n)\nSELECT * FROM due\nUNION ALL\nSELECT * FROM dd_incidents WHERE status = 'ESCALATED' AND escalation_sent_at IS NULL;",
+        "options": {
+          "queryReplacement": "{{ $env.ESCALATE_IF_SURFACED === 'true' }}"
+        }
+      },
+      "id": "98842990-b55f-5bc2-b27b-a5a999f2ee54",
+      "name": "Ledger: claim due incidents",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.4,
+      "position": [
+        3100,
+        1160
+      ],
+      "notes": "credential: Postgres (drowning-ledger). One statement, so two watchdog runs cannot both claim a row.",
+      "notesInFlow": false
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "8c987134",
+              "leftValue": "={{ $json.incident_id }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "5d8189ba-2c38-5012-a62b-ecd46b84e512",
+      "name": "Anything due?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        3320,
+        1160
+      ],
+      "notes": "Nothing due produces no items, which is the normal case.",
+      "notesInFlow": false
+    },
+    {
+      "parameters": {
+        "content": "STEP 6 - the video-upload mode\n\nWhen an analysis run finishes, one summary of the key events, written by\nGemini, emailed to the supervisor. Same webhook, kind = video_summary.",
+        "height": 190,
+        "width": 480,
+        "color": 5
+      },
+      "id": "6e79d1f1-ca8f-5a43-a7b2-7c33e23c9498",
+      "name": "Note: STEP 6 - the video-upload mode",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2880,
+        1320
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'https://generativelanguage.googleapis.com/v1beta/models/' + ($env.GEMINI_MODEL || 'gemini-2.5-flash') + ':generateContent' }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ contents: [{ parts: [{ text: 'Summarise this pool-video analysis run for a safety log in under 120 words. Use only these facts and do not speculate. Facts: ' + JSON.stringify($json.summary) + ' Events: ' + JSON.stringify($json.events || []) }] }], generationConfig: { temperature: 0.2, maxOutputTokens: 300 } }) }}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "3d7d4dd0-46a1-5567-b392-c9a71f36bf14",
+      "name": "Gemini: run summary",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3100,
+        1420
+      ],
+      "notes": "credential: Gemini API key (Header Auth).",
+      "notesInFlow": false,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const response = $input.first().json;\nconst body = $('Normalize incident').first().json;\nconst text = response.candidates && response.candidates[0] && response.candidates[0].content\n  && response.candidates[0].content.parts && response.candidates[0].content.parts[0]\n  && response.candidates[0].content.parts[0].text;\nconst summary = body.summary || {};\nconst fallback = 'Analysis of ' + ((body.source || {}).video || 'the source')\n  + ' finished with ' + (summary.events_total ?? '?') + ' events and '\n  + (summary.incidents_total ?? '?') + ' incidents over ' + (summary.duration_sec ?? '?') + 's.';\nconst events = (body.events || []).map(e => e.timestamp_sec + 's ' + e.event_type + ' swimmer #' + e.canonical_id);\nreturn [{ json: { ...body, narrative: (text && text.trim()) ? text.trim() : fallback, event_lines: events } }];"
+      },
+      "id": "19e47db1-972e-55ea-a8af-0c60634b6a3a",
+      "name": "Run summary text",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3320,
+        1420
+      ],
+      "notes": "Template fallback, same rule as the incident summary.",
+      "notesInFlow": false
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $env.SUPERVISOR_EMAIL }}",
+        "subject": "={{ '[drowning] analysis complete: ' + (($json.source || {}).video || $json.run_id) }}",
+        "emailType": "text",
+        "message": "={{ 'Run ' + $json.run_id + '\\nSource: ' + (($json.source || {}).video || 'unknown') + '\\nDuration: ' + (($json.summary || {}).duration_sec ?? '?') + 's' + '\\nEvents: ' + (($json.summary || {}).events_total ?? '?') + '\\nIncidents: ' + (($json.summary || {}).incidents_total ?? '?') + '\\n\\n' + $json.narrative + '\\n\\nKey events\\n----------\\n' + $json.event_lines.join('\\n') }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "ffb88c49-e5a2-5ce5-8bfe-221ec0447dd3",
+      "name": "Gmail: run summary",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        3540,
+        1420
+      ],
+      "notes": "credential: Gmail (drowning-mail).",
+      "notesInFlow": false,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ ok: true, run_id: $json.run_id, summary: 'sent' }) }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "993b5420-e7f1-50fc-961a-65abd26b68c8",
+      "name": "Respond 200 summary",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        3760,
+        1420
+      ]
+    }
+  ],
+  "connections": {
+    "Webhook: incident in": {
+      "main": [
+        [
+          {
+            "node": "Normalize incident",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize incident": {
+      "main": [
+        [
+          {
+            "node": "Valid?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Valid?": {
+      "main": [
+        [
+          {
+            "node": "Route by kind",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond 400",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route by kind": {
+      "main": [
+        [
+          {
+            "node": "Ledger: claim event",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Ledger: close from pipeline",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Gemini: run summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ledger: claim event": {
+      "main": [
+        [
+          {
+            "node": "Event is new?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Event is new?": {
+      "main": [
+        [
+          {
+            "node": "Ledger: upsert incident",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Ledger: read incident",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ledger: read incident": {
+      "main": [
+        [
+          {
+            "node": "Sheet row missing?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sheet row missing?": {
+      "main": [
+        [
+          {
+            "node": "Sheets: repair OPEN row",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond 200 duplicate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sheets: repair OPEN row": {
+      "main": [
+        [
+          {
+            "node": "Ledger: mark sheet synced (repair)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ledger: mark sheet synced (repair)": {
+      "main": [
+        [
+          {
+            "node": "Respond 200 duplicate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ledger: upsert incident": {
+      "main": [
+        [
+          {
+            "node": "Decide dispatch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Decide dispatch": {
+      "main": [
+        [
+          {
+            "node": "Needs an alert?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Needs an alert?": {
+      "main": [
+        [
+          {
+            "node": "Ledger: stamp dispatch",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Sheet row: touch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ledger: stamp dispatch": {
+      "main": [
+        [
+          {
+            "node": "Prepare alert media",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare alert media": {
+      "main": [
+        [
+          {
+            "node": "Channel switch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Channel switch": {
+      "main": [
+        [
+          {
+            "node": "Telegram: send alert",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "WAHA: send alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Telegram: send alert": {
+      "main": [
+        [
+          {
+            "node": "Alert delivered?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "WAHA: send alert": {
+      "main": [
+        [
+          {
+            "node": "Alert delivered?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Alert delivered?": {
+      "main": [
+        [
+          {
+            "node": "Ledger: alert sent",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Ledger: alert failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ledger: alert sent": {
+      "main": [
+        [
+          {
+            "node": "Row exists?",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Wait: escalation window",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Row exists?": {
+      "main": [
+        [
+          {
+            "node": "Sheet row: touch",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Sheet row: open",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sheet row: open": {
+      "main": [
+        [
+          {
+            "node": "Sheets: append OPEN",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sheets: append OPEN": {
+      "main": [
+        [
+          {
+            "node": "Ledger: mark sheet synced",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ledger: mark sheet synced": {
+      "main": [
+        [
+          {
+            "node": "Respond 200 accepted",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sheet row: touch": {
+      "main": [
+        [
+          {
+            "node": "Sheets: update row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sheets: update row": {
+      "main": [
+        [
+          {
+            "node": "Respond 200 accepted",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ledger: close from pipeline": {
+      "main": [
+        [
+          {
+            "node": "Sheet row: terminal",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sheet row: terminal": {
+      "main": [
+        [
+          {
+            "node": "Sheets: mark terminal",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sheets: mark terminal": {
+      "main": [
+        [
+          {
+            "node": "Respond 200 accepted",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ledger: alert failed": {
+      "main": [
+        [
+          {
+            "node": "Ledger: force escalation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait: escalation window": {
+      "main": [
+        [
+          {
+            "node": "Sheets: read incident",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sheets: read incident": {
+      "main": [
+        [
+          {
+            "node": "Sheet not closed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sheet not closed?": {
+      "main": [
+        [
+          {
+            "node": "Ledger: claim escalation",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Ledger: close as manual",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ledger: claim escalation": {
+      "main": [
+        [
+          {
+            "node": "Escalation claimed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ledger: force escalation": {
+      "main": [
+        [
+          {
+            "node": "Escalation claimed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Escalation claimed?": {
+      "main": [
+        [
+          {
+            "node": "Escalation message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Escalation message": {
+      "main": [
+        [
+          {
+            "node": "Telegram: escalate supervisor",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Telegram: escalate supervisor": {
+      "main": [
+        [
+          {
+            "node": "Gmail: escalate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gmail: escalate": {
+      "main": [
+        [
+          {
+            "node": "Ledger: escalation sent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ledger: escalation sent": {
+      "main": [
+        [
+          {
+            "node": "Sheet row: escalated",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sheet row: escalated": {
+      "main": [
+        [
+          {
+            "node": "Sheets: mark escalated",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Telegram: ACK callback": {
+      "main": [
+        [
+          {
+            "node": "Verify callback",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify callback": {
+      "main": [
+        [
+          {
+            "node": "Callback valid?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Callback valid?": {
+      "main": [
+        [
+          {
+            "node": "Ledger: claim ack",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Telegram: answer rejected",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ledger: claim ack": {
+      "main": [
+        [
+          {
+            "node": "Ack accepted?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ack accepted?": {
+      "main": [
+        [
+          {
+            "node": "Telegram: answer callback",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Telegram: answer already acked",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Telegram: answer callback": {
+      "main": [
+        [
+          {
+            "node": "Gemini: incident summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini: incident summary": {
+      "main": [
+        [
+          {
+            "node": "Summary text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Summary text": {
+      "main": [
+        [
+          {
+            "node": "Sheet row: closed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sheet row: closed": {
+      "main": [
+        [
+          {
+            "node": "Sheets: close row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sheets: close row": {
+      "main": [
+        [
+          {
+            "node": "Gmail: closing report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gmail: closing report": {
+      "main": [
+        [
+          {
+            "node": "Telegram: closure to lifeguard",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Schedule: watchdog": {
+      "main": [
+        [
+          {
+            "node": "Ledger: claim due incidents",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ledger: claim due incidents": {
+      "main": [
+        [
+          {
+            "node": "Anything due?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Anything due?": {
+      "main": [
+        [
+          {
+            "node": "Escalation message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini: run summary": {
+      "main": [
+        [
+          {
+            "node": "Run summary text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run summary text": {
+      "main": [
+        [
+          {
+            "node": "Gmail: run summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gmail: run summary": {
+      "main": [
+        [
+          {
+            "node": "Respond 200 summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "saveDataSuccessExecution": "all",
+    "saveDataErrorExecution": "all"
+  },
+  "tags": [],
+  "versionId": "ddad5f1a-9f05-5e40-9630-8312c32b3c2a",
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}

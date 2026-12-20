@@ -127,3 +127,15 @@ This layer is wired in but **not trained in this repository**. Without a fine-tu
 - **Delivery.** One HTTP `sendMessage` per alert, retried with exponential backoff and jitter on network errors, HTTP 429 and 5xx (honouring `retry_after`); other 4xx responses are final. The alerter never raises into the pipeline.
 - **Suppression.** A per-`(swimmer, event type)` cooldown and a global messages-per-minute cap keep a repeating event from turning into a stream of notifications. Because the key includes the event type, a warning does not mute the critical alarm that follows it.
 - **Configuration.** Environment variables only (`TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `TELEGRAM_ALERT_LEVEL`, `TELEGRAM_ALERT_COOLDOWN_SEC`, `TELEGRAM_ALERT_MAX_PER_MIN`, `TELEGRAM_ALERT_TIMEOUT_SEC`, `TELEGRAM_ALERT_RETRIES`, `TELEGRAM_API_BASE`). With the token or chat id absent the alerter is a no-op and the pipeline is unchanged.
+
+## Incident response chain (n8n)
+
+`src/alerts.py` is a notification: one message per event, no state. The
+response chain in `integrations/n8n/` is the stateful half, and `src/incident_emitter.py` feeds it from the same event stream.
+
+- **Hand-off.** `IncidentEmitter.handle_event()` turns an event into one payload (incident id, state, box, pool zone, cropped frame, signed ACK token) and POSTs it to an n8n webhook off the video thread. With `N8N_WEBHOOK_URL` unset it is a no-op. If every retry fails it hands the original event to the Telegram alerter, so a dead workflow still pages somebody.
+- **One incident per swimmer episode.** A warning and the critical alarm that follows it share an `incident_id` and differ in `event_key`; a new submersion after `SURFACED_RECOVERY` starts a new episode.
+- **What n8n does with it.** Logs the incident OPEN in Google Sheets, alerts the lifeguard with the frame and an inline ACK button, escalates to a supervisor (chat and email) if there is no acknowledgement and no `SURFACED_RECOVERY` within a configurable window measured from dispatch, then closes the incident with a response time, a Gemini summary and a Gmail report. The same webhook carries the end-of-run summary.
+- **Where the authority is.** Postgres holds the incident and the dedupe key; the sheet is its projection. Every transition is a single-statement claim, which is what makes a duplicate delivery and two simultaneous incidents harmless.
+
+The six steps, the escalation-window arithmetic, the payload contract, the channel abstraction and what still needs a real account are in [`integrations/n8n/README.md`](../integrations/n8n/README.md).
