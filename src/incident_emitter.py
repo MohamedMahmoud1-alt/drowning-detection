@@ -178,6 +178,7 @@ class PoolLayout:
         self.pool_name = pool_name or "main"
 
     def describe(self, nx: float, ny: float) -> str:
+        """Phrase a normalised box centre as ``pool: lane 3 of 6, deep end``."""
         nx = min(max(float(nx), 0.0), 1.0)
         ny = min(max(float(ny), 0.0), 1.0)
         parts: List[str] = []
@@ -331,6 +332,7 @@ class EmitterConfig:
 
     @classmethod
     def from_env(cls, env: Optional[Mapping[str, str]] = None) -> "EmitterConfig":
+        """Read every setting from the environment; see ``integrations/n8n/env.example``."""
         env = os.environ if env is None else env
         return cls(
             webhook_url=_env_str(env, "N8N_WEBHOOK_URL"),
@@ -352,6 +354,7 @@ class EmitterConfig:
 
     @property
     def enabled(self) -> bool:
+        """True when a webhook URL is configured; otherwise the emitter is a no-op."""
         return bool(self.webhook_url)
 
     @property
@@ -360,6 +363,7 @@ class EmitterConfig:
         return bool(self.ack_base_url and self.ack_signing_secret)
 
     def redacted(self) -> Dict[str, Any]:
+        """Settings that are safe to print: secrets and webhook paths removed."""
         return {
             "enabled": self.enabled,
             "webhook_url": _redact_url(self.webhook_url),
@@ -526,6 +530,7 @@ class _Poster:
         self.config = config
 
     def post(self, payload: Mapping[str, Any], url: Optional[str] = None) -> Dict[str, Any]:
+        """POST once, retrying transient failures; returns ``ok``, ``final`` and the reply."""
         target = url or self.config.webhook_url
         if not target:
             return {"ok": False, "final": True, "error": "no webhook URL configured"}
@@ -629,6 +634,11 @@ class IncidentEmitter:
         source_video: str = "",
         fps: float = 30.0,
     ) -> "IncidentEmitter":
+        """Build an emitter from the environment; a no-op when ``N8N_WEBHOOK_URL`` is unset.
+
+        ``fallback`` is the notifier that receives the original event when the
+        hand-off cannot be delivered, so a dead workflow still pages somebody.
+        """
         config = EmitterConfig.from_env(env)
         if source_video:
             config.source_video = source_video
@@ -641,10 +651,12 @@ class IncidentEmitter:
 
     @classmethod
     def disabled(cls) -> "IncidentEmitter":
+        """An emitter that never posts anything (used by ``--no-incidents``)."""
         return cls(EmitterConfig())
 
     @property
     def enabled(self) -> bool:
+        """True when a webhook URL is configured."""
         return self.config.enabled
 
     # -------------------------------------------------------------- public API
@@ -827,6 +839,7 @@ class IncidentEmitter:
             self._worker = None
 
     def stats(self) -> Dict[str, int]:
+        """Queue depth and running counts, including open incidents and fallbacks used."""
         return {
             "queued": self._queue.qsize(),
             "pending": self._pending,
@@ -951,6 +964,7 @@ class IncidentEmitter:
 
 # ------------------------------------------------------------------------- CLI
 def synthetic_event(swimmer_id: int = 3) -> Dict[str, Any]:
+    """One realistic CRITICAL_DROWNING_ALARM event, for ``--test`` and the payload tests."""
     return {
         "event_type": "CRITICAL_DROWNING_ALARM",
         "canonical_id": swimmer_id,
@@ -969,6 +983,7 @@ def synthetic_event(swimmer_id: int = 3) -> Dict[str, Any]:
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
+    """CLI: print the resolved settings, or POST one synthetic incident to the webhook."""
     ap = argparse.ArgumentParser(description="Post drowning-pipeline incidents to the n8n workflow")
     ap.add_argument("--show-config", action="store_true", help="print resolved settings (secret redacted)")
     ap.add_argument("--test", action="store_true", help="POST one synthetic incident to the configured webhook")

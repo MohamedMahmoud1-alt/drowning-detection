@@ -41,6 +41,7 @@ Box = Tuple[float, float, float, float]  # x1, y1, x2, y2 normalised
 
 
 def load_config(path: str) -> dict:
+    """Read the derivation config and fail loudly if a required section is missing."""
     with open(path, "r", encoding="utf-8") as fh:
         cfg = yaml.safe_load(fh)
     required = ("input", "tracking", "cues", "class_prior", "output")
@@ -511,6 +512,12 @@ def class_intervals(track: Track, bridge_gap: int, min_frames: int) -> List[dict
 
 
 def derive(cfg: dict) -> dict:
+    """Rebuild tracks from the per-frame box files and mark submersion intervals from the cues.
+
+    Returns ``{"events": [...], "corpus": {...}}``; each event carries its video, split,
+    frame range, length, which cues fired, and the parameters that produced it. Nothing
+    here reads the class label except to attach a per-event ``drown_prior``.
+    """
     inp = cfg["input"]
     label_dir = inp["labels_dir"]
     fps = float(inp["fps"])
@@ -633,6 +640,7 @@ def derive(cfg: dict) -> dict:
 
 
 def check_split(result: dict) -> List[str]:
+    """Return a problem for every source video whose events land in more than one split."""
     problems = []
     seen: Dict[str, set] = defaultdict(set)
     for e in result["events"]:
@@ -644,6 +652,7 @@ def check_split(result: dict) -> List[str]:
 
 
 def summarise(result: dict, cfg: dict) -> dict:
+    """Counts, distributions and timer agreement for the derived corpus, as written to results/."""
     evs = result["events"]
     fps = float(cfg["input"]["fps"])
     drown = [e for e in evs if e["is_drown_event"]]
@@ -765,6 +774,7 @@ def timer_agreement(events: List[dict], fps: float) -> dict:
 
 
 def main() -> None:
+    """CLI: derive the events, check the split, and write the summary and intervals."""
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--config", default="configs/submersion_events.yaml")
     args = ap.parse_args()

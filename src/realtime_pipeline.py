@@ -44,6 +44,15 @@ logging.getLogger("ultralytics").setLevel(logging.ERROR)
 
 
 class LatestFrameGrabber:
+    """Reads a live source on its own thread and always hands over the newest frame.
+
+    A camera or RTSP stream delivers frames whether or not anyone is ready for them.
+    Reading it inline would make the pipeline fall behind the stream by an amount that
+    never recovers; this reads continuously and discards everything but the latest
+    frame, so the pipeline degrades by dropping frames instead. ``read_latest()``
+    returns a copy, so the caller can hold it while the next frame arrives.
+    """
+
     def __init__(self, source: Union[int, str]):
         self.cap = cv2.VideoCapture(source)
         if not self.cap.isOpened():
@@ -71,6 +80,12 @@ class LatestFrameGrabber:
             idx += 1
 
     def read_latest(self, last_processed_idx: int, timeout_sec: float = 2.0) -> Tuple[bool, Optional[np.ndarray], int]:
+        """Return the newest frame that has not been processed yet.
+
+        Blocks up to ``timeout_sec`` for one to arrive. Returns ``(ok, frame, index)``;
+        ``ok`` is False when the source ended or the wait timed out, in which case the
+        index is the one passed in.
+        """
         deadline = time.time() + timeout_sec
         while time.time() < deadline:
             with self._lock:
@@ -82,6 +97,7 @@ class LatestFrameGrabber:
         return False, None, last_processed_idx
 
     def release(self):
+        """Stop the reader thread and release the capture device."""
         self._stopped = True
         self._thread.join(timeout=1.0)
         self.cap.release()
@@ -108,6 +124,13 @@ def draw_realtime_hud(
     water_roi_polygon: Optional[Sequence[Tuple[float, float]]] = None,
     show_behavior: bool = False,
 ) -> np.ndarray:
+    """Draw the annotated frame: boxes, status colours, a ring for submerged swimmers, the banner.
+
+    Returns a new image; the input frame is not modified. The colours are the ones in
+    ``STATUS_COLORS_BGR``, and a swimmer whose status is ``ACTIVE`` is still drawn as
+    in distress when the model or the behaviour layer says so, because that is the
+    case the detector can see and the state machine has not escalated yet.
+    """
     out_h, out_w = frame.shape[:2]
     canvas = frame.copy()
 
@@ -195,6 +218,16 @@ def draw_realtime_hud(
 
 
 class RealtimeDrowningPipeline:
+    """Stages 1-4 wired together: capture, detection, tracking, temporal engine, output.
+
+    Construct it once per process (it loads the checkpoint and warms the GPU), then
+    call :meth:`stream` for each source. Everything optional is off unless asked for:
+    Stage 4 needs ``behavior_model_path``, Telegram needs ``TELEGRAM_BOT_TOKEN`` and
+    ``TELEGRAM_CHAT_ID`` in the environment, and the n8n incident webhook needs
+    ``N8N_WEBHOOK_URL``. With none of them set the pipeline is detection, tracking,
+    the state machine and the HUD.
+    """
+
     def __init__(
         self,
         weights_path: str,
@@ -277,14 +310,26 @@ class RealtimeDrowningPipeline:
         return enriched
 
     @staticmethod
+    def _processed_size(width: int, height: int, max_width: int) -> Tuple[int, int]:
+        """The (width, height) a frame is processed at: at most ``max_width``, both even.
+
+        This is the single place the size is decided. ``stream()`` takes ``frame_area``
+        for the minimum-box-area filter from it and ``_normalize_frame_resolution()``
+        resizes to it, so the area the filter divides by is the area the boxes were
+        measured in. Computing it twice is how the two drift apart and silently change
+        which boxes are dropped.
+        """
+        scale = min(1.0, max_width / max(width, 1)) if max_width > 0 else 1.0
+        out_w = int(round(width * scale))
+        out_h = int(round(height * scale))
+        return out_w - (out_w % 2), out_h - (out_h % 2)
+
+    @staticmethod
     def _normalize_frame_resolution(frame: np.ndarray, max_width: int) -> np.ndarray:
+        """Resize a frame to the processed size, preserving the aspect ratio."""
         h, w = frame.shape[:2]
         if max_width > 0 and w > max_width:
-            scale = max_width / float(w)
-            new_w = int(round(w * scale))
-            new_h = int(round(h * scale))
-            new_w -= new_w % 2
-            new_h -= new_h % 2
+            new_w, new_h = RealtimeDrowningPipeline._processed_size(w, h, max_width)
             return cv2.resize(frame, (new_w, new_h), interpolation=cv2.INTER_AREA)
         return frame
 
@@ -322,6 +367,17 @@ class RealtimeDrowningPipeline:
         max_output_width: int = 1280,
         on_alert: Optional[Callable[[dict], None]] = None,
     ) -> Generator[dict, None, None]:
+        """Run the pipeline over one source and yield one packet per processed frame.
+
+        ``source`` is a video path, a camera index, or an ``rtsp://``/``http(s)://`` URL.
+        Each packet carries the annotated frame, the per-swimmer states, the events that
+        fired on that frame, and the frame's latency and throughput. ``on_alert`` is
+        called with every event before the packet is yielded. Live sources are read
+        newest-frame-only and drop frames rather than falling behind; file sources can
+        be paced to their native fps with ``realtime_pacing`` or run as fast as the GPU
+        allows. The generator owns the alerting side-channels: it flushes and closes
+        them when the source ends, so the events from the last seconds still go out.
+        """
         is_live_camera = isinstance(source, int) or (
             isinstance(source, str) and source.lower().startswith(("rtsp://", "http://", "https://"))
         )
@@ -338,9 +394,7 @@ class RealtimeDrowningPipeline:
             raw_w = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
             raw_h = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
 
-        scale = min(1.0, max_output_width / max(raw_w, 1)) if max_output_width > 0 else 1.0
-        proc_w = int(round(raw_w * scale)) - (int(round(raw_w * scale)) % 2)
-        proc_h = int(round(raw_h * scale)) - (int(round(raw_h * scale)) % 2)
+        proc_w, proc_h = self._processed_size(raw_w, raw_h, max_output_width)
 
         emitter = self._incident_emitter
         if emitter is None and IncidentEmitter is not None and not self.disable_incidents:
