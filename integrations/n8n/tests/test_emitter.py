@@ -1,7 +1,9 @@
 """The emitter side of the contract: payload shape, identity, retries, no-op mode."""
 from __future__ import annotations
 
+import base64
 import json
+import sys
 import threading
 import time
 import unittest
@@ -51,6 +53,42 @@ class FakeFallback:
         return True
 
 
+class FakeFrame:
+    """Just enough of a numpy array for the encoder: shape, size and slicing."""
+
+    def __init__(self, height: int = 48, width: int = 64, data: bytes = b"\xff\xd8fake") -> None:
+        self.shape = (height, width, 3)
+        self.size = height * width * 3
+        self._data = data
+
+    def __getitem__(self, item: object) -> "FakeFrame":
+        return FakeFrame(self.shape[0], self.shape[1], self._data)
+
+
+class _Buffer:
+    def __init__(self, data: bytes) -> None:
+        self._data = data
+
+    def tobytes(self) -> bytes:
+        return self._data
+
+
+class FakeCv2:
+    """Stands in for the two OpenCV calls the encoder makes."""
+
+    INTER_AREA = 3
+    IMWRITE_JPEG_QUALITY = 1
+
+    def __init__(self, ok: bool = True) -> None:
+        self.ok = ok
+
+    def resize(self, image: object, size: object, interpolation: object = None) -> object:
+        return image
+
+    def imencode(self, ext: str, image: object, params: object = None):
+        return self.ok, _Buffer(b"\xff\xd8jpeg")
+
+
 def emitter_with(config: EmitterConfig, poster=None, fallback=None) -> IncidentEmitter:
     return IncidentEmitter(config=config, fallback=fallback, poster=poster)
 
@@ -71,6 +109,19 @@ class TestConfig(unittest.TestCase):
         shown = json.dumps(config.redacted())
         self.assertNotIn(SECRET, shown)
         self.assertIn("https://ack.test", shown)
+
+    def test_redacted_config_drops_the_webhook_path(self) -> None:
+        """R2: an n8n webhook path is a bearer credential; a settings dump is not."""
+        config = EmitterConfig.from_env({
+            "N8N_WEBHOOK_URL": "https://n8n.test/webhook/7f3c-bearer-path",
+            "N8N_SUMMARY_WEBHOOK_URL": "https://n8n.test/webhook/9a1b-summary-path",
+            "ACK_BASE_URL": "https://ack.test",
+        })
+        shown = json.dumps(config.redacted())
+        self.assertNotIn("7f3c-bearer-path", shown, "the webhook path was printed in full")
+        self.assertNotIn("9a1b-summary-path", shown, "the summary webhook path was printed in full")
+        self.assertIn("https://n8n.test", shown, "the host should still identify the target")
+        self.assertEqual(config.redacted()["webhook_url"], "https://n8n.test/\u2026")
 
     def test_ack_link_requires_both_url_and_secret(self) -> None:
         self.assertFalse(EmitterConfig(webhook_url="x", ack_base_url="https://a").ack_link_enabled)
@@ -115,11 +166,35 @@ class TestPayload(unittest.TestCase):
         payload = build_payload(synthetic_event(3), self.config, incident_id="dd-r1-003-01")
         self.assertIsNone(payload["media"]["frame"])
 
-    def test_frame_encoder_without_opencv_returns_none(self) -> None:
-        self.assertIsNone(encode_frame_jpeg(object()))
-        self.assertEqual(
-            encode_frame_jpeg(b"\xff\xd8raw")["b64"], "/9hcmF3"[:0] + encode_frame_jpeg(b"\xff\xd8raw")["b64"]
-        )
+    def test_a_frame_that_is_not_an_image_returns_none(self) -> None:
+        """R1: a stray object is "no image", not an AttributeError on the video thread."""
+        for junk in (object(), "a frame", 17, [1, 2, 3], {"shape": None}):
+            with self.subTest(junk=repr(junk)[:20]):
+                self.assertIsNone(encode_frame_jpeg(junk))
+
+    def test_a_frame_without_opencv_returns_none(self) -> None:
+        with mock.patch.dict(sys.modules, {"cv2": None}):
+            self.assertIsNone(encode_frame_jpeg(FakeFrame()))
+
+    def test_jpeg_bytes_pass_through_unchanged(self) -> None:
+        raw = b"\xff\xd8raw-jpeg-bytes"
+        block = encode_frame_jpeg(raw)
+        self.assertEqual(block["mime"], "image/jpeg")
+        self.assertEqual(base64.b64decode(block["b64"]), raw, "bytes must round-trip, not be re-encoded")
+        self.assertIsNone(block["width"])
+
+    def test_a_real_frame_is_cropped_and_encoded(self) -> None:
+        """The path that runs on a machine that installed requirements.txt."""
+        with mock.patch.dict(sys.modules, {"cv2": FakeCv2()}):
+            block = encode_frame_jpeg(FakeFrame(), box=(10, 10, 40, 40))
+        self.assertIsNotNone(block)
+        self.assertEqual(block["mime"], "image/jpeg")
+        self.assertEqual(base64.b64decode(block["b64"]), b"\xff\xd8jpeg")
+        self.assertEqual(block["width"], 64)
+
+    def test_a_frame_that_fails_to_encode_returns_none(self) -> None:
+        with mock.patch.dict(sys.modules, {"cv2": FakeCv2(ok=False)}):
+            self.assertIsNone(encode_frame_jpeg(FakeFrame()))
 
     def test_warning_severity_maps_from_the_event_catalogue(self) -> None:
         payload = build_payload({"event_type": "SUBMERSION_WARNING", "canonical_id": 3},
@@ -240,10 +315,12 @@ class BlockingPoster:
     def __init__(self, release: threading.Event) -> None:
         self.started = threading.Event()
         self.release = release
+        self.posts = []
 
     def post(self, payload, url=None):
         self.started.set()
         self.release.wait(5)
+        self.posts.append(payload)
         return {"ok": True}
 
 
@@ -295,6 +372,38 @@ class TestBackpressure(unittest.TestCase):
 
         release.set()
         emitter._stop.clear()
+        emitter.close(timeout=5)
+
+    def test_close_delivers_the_backlog_instead_of_dropping_it(self) -> None:
+        """R3: close() used to set the stop flag first, abandoning the queue."""
+        release = threading.Event()
+        poster = BlockingPoster(release)
+        emitter = emitter_with(EmitterConfig(webhook_url="https://n8n.test/x"), poster=poster)
+
+        for swimmer in range(1, 5):
+            self.assertTrue(emitter.handle_event(synthetic_event(swimmer)))
+        self.assertTrue(poster.started.wait(2), "the worker never started")
+
+        threading.Timer(0.1, release.set).start()      # let the in-flight request finish
+        emitter.close(timeout=10)
+
+        self.assertEqual(len(poster.posts), 4, "the end-of-stream backlog was dropped by close()")
+        self.assertEqual(emitter.stats()["pending"], 0)
+
+    def test_flush_waits_for_the_payload_in_flight(self) -> None:
+        """R3: flush() used to race a busy flag the worker clears between items."""
+        release = threading.Event()
+        poster = BlockingPoster(release)
+        emitter = emitter_with(EmitterConfig(webhook_url="https://n8n.test/x"), poster=poster)
+
+        emitter.handle_event(synthetic_event(3))
+        self.assertTrue(poster.started.wait(2))
+
+        threading.Timer(0.15, release.set).start()
+        emitter.flush(timeout=5)
+
+        self.assertEqual(len(poster.posts), 1, "flush returned with a payload still in flight")
+        self.assertEqual(emitter.stats()["pending"], 0)
         emitter.close(timeout=5)
 
     def test_the_video_thread_never_waits_on_the_network(self) -> None:
