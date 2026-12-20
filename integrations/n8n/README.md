@@ -51,7 +51,7 @@ judged on the others.
 | `../../src/ack_tokens.py` | The signed ACK token and the Telegram callback signature. |
 | `ack_service/` | The signed-link ACK endpoint, needed only for the WhatsApp adapter. |
 | `sim/` | The simulation: stubs for every service, a clock you can move. |
-| `tests/` | 102 tests, standard library only, no network. |
+| `tests/` | 121 tests, standard library only, no network. |
 | `env.example` | Every variable the workflow and the emitter read. |
 
 ---
@@ -431,7 +431,7 @@ workflow depends on:
 | `event_type`, `state`, `severity` | the message text, the sheet, the upgrade rule |
 | `swimmer.canonical_id`, `swimmer.box`, `swimmer.submerged_sec` | who, and how long |
 | `location.zone`, `location.normalized_xy` | "lane 3 of 6, deep end" plus the exact spot |
-| `media.frame.b64` | the photo the lifeguard sees |
+| `media.frame.b64` | the photo the lifeguard sees; when it is absent the workflow sends a text alert with the same button instead of failing |
 | `source.source_id`, `source.frame_idx` | which camera, which frame |
 | `ack.link` | the signed URL, used only by channels without buttons |
 | `occurred_at_epoch` | the incident time, distinct from the dispatch time |
@@ -456,6 +456,14 @@ Python and `tests/test_token_parity.py` runs both implementations against the
 same inputs, so the JavaScript in the Code node and the Python verifier cannot
 drift apart unnoticed.
 
+Three things make the button fail without failing loudly, and they look
+identical from the outside: a workflow that is imported but not **active** has no
+registered webhook; **Telegram cannot call `localhost`**, so a laptop needs a
+tunnel and a matching `WEBHOOK_URL`; and two processes polling one bot token
+steal each other's callbacks. The alert still arrives in all three cases, so the
+failure is invisible until someone presses the button. `deploy/README.md` starts
+with the tunnel for this reason.
+
 **WhatsApp via WAHA (adapter).** WAHA cannot send a button, so the ACK is a
 signed link served by `ack_service/`. The token is `v1.<claims>.<hmac>` with a
 128-bit random `jti` inside the signed claims, so it cannot be guessed even by
@@ -465,6 +473,20 @@ than an n8n Code node: a Code node can compute an HMAC, but nothing in n8n makes
 "once" true across two executions at the same moment. `GET` renders a
 confirmation page and does **not** spend the token, because link previewers and
 scanners issue GETs on URLs they find; `POST` spends it.
+
+**What an ACK means when the incident was already dealt with.** Three cases are
+kept apart rather than being recorded as a normal acknowledgement:
+
+| Case | Status | Close reason |
+| --- | --- | --- |
+| Tapped inside the window | `CLOSED_ACKED` | `lifeguard_ack` |
+| Tapped after the escalation | `CLOSED_LATE_ACK` | `lifeguard_ack_late` |
+| Tapped after a human closed the row in the sheet | `CLOSED_ACKED` | `lifeguard_ack_after_manual_close` |
+| Tapped more than `ACK_MAX_AGE_SEC` (default 1 h) later | `CLOSED_ACKED` | `lifeguard_ack_stale` |
+
+The measured time is never adjusted in any of them: a tap on a week-old message
+is a real tap, but it is not a reaction time, and the record says so. The closing
+report repeats the distinction in words.
 
 The important point for the future: **the signed-token design is not dead code
 now that Telegram is the primary channel.** It is the ACK mechanism the moment
@@ -531,7 +553,7 @@ first.
 
 | Needs | What to check |
 | --- | --- |
-| **An n8n instance** | Run `deploy/up.sh`, which imports the JSON over the REST API. The parameters were checked against `n8n-nodes-base` 3.6.6, but never against a running n8n: `deploy/README.md` lists the nodes to glance at, starting with the ACK button. |
+| **An n8n instance** | Run `deploy/up.sh`, which imports the JSON over the REST API. The parameters were checked against `n8n-nodes-base` 3.6.6, but never against a running n8n: `deploy/README.md` lists the nodes to glance at, starting with the ACK button. **A laptop also needs a public URL** (a tunnel), or the button cannot be pressed at all. |
 | **A Telegram bot + two chat ids** | `Telegram: send alert` renders the photo and the button; a tap reaches `Telegram: ACK callback`. Check that `answerCallbackQuery` clears the spinner and that the button disappears or is answered within a second. |
 | **A Google project** | The sheet must exist with the header row, and the OAuth account must have write access. Check `Sheets: append OPEN` writes one row and `Sheets: close row` updates that same row, not a second one. |
 | **A Postgres database** | Run the two `CREATE TABLE` statements, then a synthetic incident, then confirm `dd_incident_events` has one row and `dd_incidents` one row. |
@@ -548,6 +570,9 @@ cd integrations/n8n/tests && python3 -m unittest discover -s . -p 'test_*.py' -v
 
 Standard library only, no network. `test_token_parity.py` and `test_deploy_kit.py`
 use `node` if it is installed and skip otherwise; `test_deploy_kit.py` runs the
-deploy scripts against a stub n8n and feeds the smoke payload back through the
-workflow's own validation. The captured output of the last run is in
-`sim/out/test-run.txt`.
+deploy scripts against a stub n8n, runs `up.sh` for real in a throwaway copy, and
+feeds the smoke payload back through the workflow's own validation. The captured
+output of the last run is in `sim/out/test-run.txt`.
+
+A review pass over this whole area, including what is assumed and what is still
+untested, is in [`docs/n8n-review.md`](../../docs/n8n-review.md).

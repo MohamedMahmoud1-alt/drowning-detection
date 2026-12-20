@@ -75,6 +75,7 @@ import sys
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 import uuid
 from datetime import datetime, timezone
@@ -127,6 +128,25 @@ def _env_float(env: Mapping[str, str], key: str, default: float, minimum: float 
 
 def _env_int(env: Mapping[str, str], key: str, default: int, minimum: int = 0) -> int:
     return int(_env_float(env, key, float(default), float(minimum)))
+
+
+def _redact_url(url: str) -> str:
+    """Keep the scheme and host, drop the path.
+
+    An n8n webhook URL is a bearer credential: anyone holding the full path can
+    post incidents to it. A settings dump that prints it in full is not redacted,
+    whatever the function is called.
+    """
+    if not url:
+        return "missing"
+    try:
+        parts = urllib.parse.urlsplit(url)
+    except ValueError:
+        return "<set>"
+    if not parts.scheme or not parts.netloc:
+        return "<set>"
+    base = f"{parts.scheme}://{parts.netloc}"
+    return base + "/\u2026" if parts.path not in ("", "/") else base
 
 
 def _utc_now() -> datetime:
@@ -204,13 +224,27 @@ def encode_frame_jpeg(
             "crop": None,
         }
 
+    # Anything that is not an image array is "no image", not an exception. This
+    # runs on the video thread, and the only reason a stray AttributeError did
+    # not break the pipeline was handle_event's blanket handler: the machine that
+    # had followed requirements.txt failed here instead of returning None.
+    shape = getattr(frame, "shape", None)
+    if not shape or len(shape) < 2:
+        log.debug("Ignoring a frame with no shape (%s); the payload carries no image", type(frame).__name__)
+        return None
+    try:
+        height, width = int(shape[0]), int(shape[1])
+    except (TypeError, ValueError):
+        log.debug("Ignoring a frame whose shape is not numeric; the payload carries no image")
+        return None
+    if height <= 0 or width <= 0:
+        return None
+
     try:
         import cv2                                                    # noqa: PLC0415
     except ImportError:                                    # pragma: no cover - image stack absent
         log.warning("OpenCV is not installed; the incident payload will carry no frame")
         return None
-
-    height, width = frame.shape[:2]
     crop = [0, 0, width, height]
     if box is not None and len(box) == 4:
         x1, y1, x2, y2 = (float(v) for v in box)
@@ -223,8 +257,12 @@ def encode_frame_jpeg(
             int(max(1, min(height, y2 + pad_y))),
         ]
     cx1, cy1, cx2, cy2 = crop
-    patch = frame[cy1:cy2, cx1:cx2]
-    if patch is None or patch.size == 0:
+    try:
+        patch = frame[cy1:cy2, cx1:cx2]
+    except (TypeError, IndexError, KeyError) as exc:
+        log.debug("Could not crop the frame (%s); the payload carries no image", exc)
+        return None
+    if patch is None or getattr(patch, "size", 0) == 0:
         return None
 
     if max_width > 0 and patch.shape[1] > max_width:
@@ -324,8 +362,8 @@ class EmitterConfig:
     def redacted(self) -> Dict[str, Any]:
         return {
             "enabled": self.enabled,
-            "webhook_url": self.webhook_url or "missing",
-            "summary_webhook_url": self.summary_webhook_url or "missing",
+            "webhook_url": _redact_url(self.webhook_url),
+            "summary_webhook_url": _redact_url(self.summary_webhook_url),
             "timeout_sec": self.timeout_sec,
             "retries": self.retries,
             "source_id": self.source_id,
@@ -571,7 +609,6 @@ class IncidentEmitter:
         self._worker: Optional[threading.Thread] = None
         self._lock = threading.Lock()
         self._stop = threading.Event()
-        self._busy = False
         #: swimmer canonical_id -> {"incident_id", "episode", "opened_at", "severity", "events": {type: count}}
         self._open: Dict[Any, Dict[str, Any]] = {}
         self._episodes: Dict[Any, int] = {}
@@ -579,6 +616,9 @@ class IncidentEmitter:
         self._failed = 0
         self._dropped = 0
         self._fallbacks = 0
+        #: Payloads queued or in flight. Flush waits for this to reach zero
+        #: instead of watching a "busy" flag a worker can clear between items.
+        self._pending = 0
 
     # ------------------------------------------------------------------ setup
     @classmethod
@@ -609,7 +649,14 @@ class IncidentEmitter:
 
     # -------------------------------------------------------------- public API
     def handle_event(self, event: Mapping[str, Any], frame: Any = None, clip: Optional[Dict[str, Any]] = None) -> bool:
-        """Queue one incident payload if the event deserves one. Returns True when queued."""
+        """Queue one incident payload if the event deserves one. Returns True when queued.
+
+        Never raises and never blocks: this runs on the video thread. If the
+        payload cannot be built at all (a malformed event, an image stack that
+        threw), the raw event goes to the fallback notifier rather than
+        disappearing: a warning that cannot be turned into a payload is still a
+        warning.
+        """
         try:
             if not self.enabled or not isinstance(event, Mapping):
                 return False
@@ -619,6 +666,7 @@ class IncidentEmitter:
             return self._enqueue(payload)
         except Exception:                                        # never break the pipeline
             log.exception("Incident emitter failed for event %r", event.get("event_type"))
+            self._fallback_for_event(event)
             return False
 
     def build_for_event(
@@ -730,26 +778,58 @@ class IncidentEmitter:
         return result
 
     def flush(self, timeout: float = 30.0) -> None:
-        deadline = time.time() + timeout
-        while time.time() < deadline:
-            worker = self._worker
-            if self._queue.empty() and (worker is None or not worker.is_alive() or not self._busy):
-                return
+        """Wait until every queued payload has been attempted.
+
+        Counts outstanding work rather than polling a "busy" flag: a flag can be
+        cleared between two items, so a flush could return with a payload still
+        in flight.
+        """
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            with self._lock:
+                if self._pending == 0:
+                    return
             time.sleep(0.02)
+        with self._lock:
+            remaining = self._pending
+        if remaining:
+            log.warning("Incident flush timed out with %d payload(s) still queued or in flight", remaining)
 
     def close(self, timeout: float = 10.0) -> None:
-        self._stop.set()
-        if self._worker is not None:
-            try:
-                self._queue.put_nowait(None)
-            except queue.Full:
-                pass
-            self._worker.join(timeout=timeout)
+        """Stop the worker, delivering the backlog first.
+
+        The sentinel is queued *behind* whatever is still waiting. Setting the
+        stop flag first, as this used to, told the worker to abandon the backlog,
+        and the incidents at the end of a run are exactly the ones nobody would
+        notice missing.
+
+        The worker is only forgotten once it has actually exited. It can still be
+        alive after the timeout, mid-retry against a dead webhook, and clearing
+        the handle then would let the next ``handle_event`` start a second worker
+        that drains the same queue, sending every incident twice.
+        """
+        worker = self._worker
+        if worker is None:
+            return
+        try:
+            self._queue.put(None, timeout=timeout)          # behind the backlog
+        except queue.Full:
+            # Nothing can be queued, so the worker is stuck in a request. Ask it
+            # to stop after the current item.
+            self._stop.set()
+            log.warning("Incident queue did not drain within %.1fs; abandoning the backlog", timeout)
+        worker.join(timeout=timeout)
+        if worker.is_alive():
+            self._stop.set()
+            log.warning("Incident worker still running after %.1fs; it will exit after the current retry",
+                        timeout)
+        else:
             self._worker = None
 
     def stats(self) -> Dict[str, int]:
         return {
             "queued": self._queue.qsize(),
+            "pending": self._pending,
             "sent": self._sent,
             "failed": self._failed,
             "dropped": self._dropped,
@@ -774,24 +854,33 @@ class IncidentEmitter:
         }
 
     def _enqueue(self, payload: Dict[str, Any], url: Optional[str] = None) -> bool:
+        """Queue a payload, or page through the fallback if the queue is full.
+
+        Deliberately does not drop the oldest entry to make room. For a stream of
+        log lines that would be right; here the oldest entry is the one that
+        opened the incident, so dropping it could leave n8n holding a
+        `surfaced` event for an incident it never saw while the alarm itself is
+        gone. A full queue means the webhook is not keeping up, which is exactly
+        the condition the fallback exists for.
+        """
         self._ensure_worker()
         item = {"payload": payload, "url": url}
+        with self._lock:
+            self._pending += 1
         try:
             self._queue.put_nowait(item)
             return True
         except queue.Full:
-            try:
-                self._queue.get_nowait()
-                self._dropped += 1
-            except queue.Empty:
-                pass
-            try:
-                self._queue.put_nowait(item)
-                return True
-            except queue.Full:
-                self._dropped += 1
-                log.warning("Incident queue full; dropping %s", payload.get("incident_id"))
-                return False
+            with self._lock:
+                self._pending -= 1
+            self._dropped += 1
+            log.error(
+                "Incident queue is full (%d waiting) and %s could not be queued; "
+                "using the fallback notifier",
+                self.config.queue_size, payload.get("incident_id"),
+            )
+            self._offer_fallback(payload)
+            return False
 
     def _ensure_worker(self) -> None:
         with self._lock:
@@ -802,14 +891,17 @@ class IncidentEmitter:
             self._worker.start()
 
     def _run(self) -> None:
-        while not self._stop.is_set():
+        while True:
+            if self._stop.is_set():
+                # Emergency stop only: the graceful path ends at the sentinel,
+                # which sits behind the backlog.
+                return
             try:
                 item = self._queue.get(timeout=0.2)
             except queue.Empty:
                 continue
             if item is None:
-                break
-            self._busy = True
+                return
             try:
                 result = self._poster.post(item["payload"], url=item.get("url"))
                 if result.get("ok"):
@@ -819,8 +911,23 @@ class IncidentEmitter:
                     log.error("Incident %s was not delivered to n8n: %s",
                               item["payload"].get("incident_id"), result.get("error"))
                     self._offer_fallback(item["payload"])
+            except Exception:                                    # pragma: no cover - defensive
+                self._failed += 1
+                log.exception("Incident delivery raised for %s", item["payload"].get("incident_id"))
             finally:
-                self._busy = False
+                with self._lock:
+                    self._pending -= 1
+
+    def _fallback_for_event(self, event: Mapping[str, Any]) -> None:
+        """Page through the fallback notifier with the raw event."""
+        if self.fallback is None:
+            return
+        try:
+            self.fallback.handle_event(event)
+            self._fallbacks += 1
+            log.warning("Fell back to the direct notifier for %r", event.get("event_type"))
+        except Exception:                                        # pragma: no cover
+            log.exception("Fallback notifier failed for %r", event.get("event_type"))
 
     def _offer_fallback(self, payload: Mapping[str, Any]) -> None:
         """A failed hand-off must still page someone, using the old alert path."""

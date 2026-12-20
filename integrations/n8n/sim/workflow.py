@@ -85,6 +85,9 @@ class WorkflowConfig:
     surfaced_suppresses_escalation: bool = True
     escalate_on_dispatch_failure: bool = True
     redispatch_after_sec: float = 15.0
+    #: An acknowledgement older than this is still recorded, but flagged: a tap
+    #: on a week-old button is not a response time.
+    ack_max_age_sec: float = 3600.0
     sheet_name: str = "Incidents"
 
     def __post_init__(self) -> None:
@@ -480,7 +483,9 @@ class SimulatedWorkflow:
             # negative response time; clamp to the dispatch instant.
             now = incident.dispatched_at
 
-        claimed = self.ledger.cas_ack(incident_id, now, source, acked_by or f"chat:{chat_id or 'unknown'}")
+        claimed = self.ledger.cas_ack(
+            incident_id, now, source, acked_by or f"chat:{chat_id or 'unknown'}", self.config.ack_max_age_sec
+        )
         if claimed is None:
             existing = self.ledger.get(incident_id)
             self.channel.answer_callback(
@@ -606,6 +611,11 @@ class SimulatedWorkflow:
         ]
         if incident.status == STATUS_CLOSED_LATE_ACK:
             lines.insert(6, "Note: the acknowledgement arrived after the supervisor escalation.")
+        if incident.close_reason == "lifeguard_ack_after_manual_close":
+            lines.insert(6, "Note: the row had already been closed by hand in the sheet.")
+        if incident.close_reason == "lifeguard_ack_stale":
+            lines.insert(6, "Note: this acknowledgement arrived more than an hour after the alert, "
+                            "so the response time is recorded but is not a reaction time.")
         return "\n".join(lines)
 
     # ------------------------------------------------------------ video summary
