@@ -135,6 +135,12 @@ This is the part that matters most.
 - The tool was run on `site/assets/demo_clip.mp4` (880×496, 30 FPS, 300 frames) and produced
   three 4-second clips at 640×360 and 15 FPS with a 1 s overlap; the manifest from that run is
   committed in `experiments/video-ingest-example/`.
+- The output was then fed to the pipeline itself: `src/run_demo.py` on the first ingested clip
+  processed all 60 frames at 640×360 and 15 FPS and emitted 13 events. That says the pipeline
+  accepts what the tool writes and that its timings run off the new frame rate — not that the
+  events are right, which is the point of the section above.
+- A crop run's `polygon_in_output` was passed back into `run_demo.py --roi` unchanged and
+  accepted, which is the round trip the ROI re-export exists for.
 - `tests/test_video_ingest.py` covers the transformations, the geometry and every refusal
   above, on synthetic clips generated inside the test. It needs no footage and no GPU.
 - **Not verified:** that a run on ingested footage produces better detections or alarms. That

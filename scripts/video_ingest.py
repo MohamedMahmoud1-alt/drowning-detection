@@ -208,15 +208,18 @@ class ResizePlan:
 
 def plan_resize(src_w: int, src_h: int, target_w: int, target_h: int, fit: str) -> ResizePlan:
     """Work out the content size and the bars for one crop -> target mapping."""
-    upscale = target_w > src_w or target_h > src_h
+    # Compare the content that is actually resized with the source, not the target
+    # with the source: padding a 800x200 frame into 640x360 shrinks it.
     src_aspect = src_w / max(src_h, 1)
     target_aspect = target_w / max(target_h, 1)
     aspect_change_pct = round(100.0 * (target_aspect / src_aspect - 1.0), 3)
+    upscale = target_w > src_w or target_h > src_h
     if fit == "stretch":
         return ResizePlan(target_w, target_h, target_w, target_h, 0, 0, "stretch", upscale, aspect_change_pct)
     scale = min(target_w / src_w, target_h / src_h)
     content_w = max(2, min(target_w, even(int(round(src_w * scale)))))
     content_h = max(2, min(target_h, even(int(round(src_h * scale)))))
+    upscale = content_w > src_w or content_h > src_h
     if target_w - content_w <= 2 and target_h - content_h <= 2:
         # A bar of one pixel is not a letterbox, it is rounding. Filling the frame
         # changes the aspect ratio by well under 1%, and that is recorded.
@@ -500,10 +503,12 @@ def build_frame_map(first_src_idx: int, last_src_idx: int, src_fps: float,
     """Source frame index for every output frame, nearest-neighbour in time.
 
     ``[first_src_idx, last_src_idx]`` is the decoded span that can contribute.
-    Output frame ``k`` stands for source time ``start_sec + k / target_fps``; the
-    frame nearest that time is the one kept. Down-sampling therefore drops frames
-    and up-sampling repeats them, and both are visible in the manifest as the
-    same transformation with different parameters.
+    Output frame ``k`` stands for source time ``start_sec + k / target_fps``, and
+    the source frame shown is the last one captured at or before that time. Floor
+    rather than round: rounding picks whichever frame happens to be nearer, which
+    makes an up-sampled clip repeat some frames twice and others three times.
+    Down-sampling drops frames, up-sampling repeats them evenly, and both are
+    recorded in the manifest as the same transformation with different parameters.
     """
     if target_fps <= 0:
         raise IngestError("bad_fps", "the target frame rate must be positive", "e.g. --fps 30")
@@ -516,7 +521,7 @@ def build_frame_map(first_src_idx: int, last_src_idx: int, src_fps: float,
         t = start_sec + k / target_fps
         if t >= end_sec:
             break
-        idx = int(round(t * src_fps))
+        idx = int(math.floor(t * src_fps + 1e-9))
         mapping.append(min(max(idx, first_src_idx), last_src_idx))
     return mapping
 
