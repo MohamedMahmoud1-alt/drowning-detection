@@ -1,14 +1,27 @@
 #!/usr/bin/env python3
 """Per-frame statistics of the Z5cc/drowning-detection label set (evaluation-only material).
 
-Run inside a checkout of Z5cc/drowning-detection (master), from the repo root:
-    python z5cc_label_stats.py
 The repo ships 91 CVAT XMLs under dataset_lifeguard/labels and no video; its dataset_utils/
 LifeguardUtils.py rebuilds the clips with yt-dlp from YouTube. No licence file exists, so nothing
 here is redistributed: this script only reads the labels where they already are.
+
+    git clone https://github.com/Z5cc/drowning-detection && cd drowning-detection
+    python z5cc_label_stats.py --out /tmp/z5cc_clips.json
+
+The numbers it prints are the ones written up in reports/z5cc-labels.md.
 """
-import glob, os, collections, xml.etree.ElementTree as ET, json, statistics
-labs=sorted(glob.glob('dataset_lifeguard/labels/*.xml'))
+import argparse, glob, os, collections, xml.etree.ElementTree as ET, json, statistics
+
+ap = argparse.ArgumentParser(description="Per-frame statistics of the Z5cc label set.")
+ap.add_argument("--labels", default="dataset_lifeguard/labels",
+                help="directory of CVAT XMLs (default: dataset_lifeguard/labels, relative to the Z5cc checkout)")
+ap.add_argument("--out", default="z5cc_clips.json",
+                help="where to write the per-clip JSON (default: z5cc_clips.json in the current directory)")
+args = ap.parse_args()
+
+labs=sorted(glob.glob(os.path.join(args.labels, '*.xml')))
+if not labs:
+    raise SystemExit(f"No CVAT XMLs under {args.labels!r}: run this from a Z5cc/drowning-detection checkout, or pass --labels.")
 clips=[]; lab=collections.Counter(); boxes=0
 for f in labs:
     root=ET.parse(f).getroot()
@@ -22,8 +35,10 @@ for f in labs:
                   "drown_frames":sorted(k for k,v in frames.items() if 'drown' in v),
                   "swim_frames":sorted(k for k,v in frames.items() if 'swim' in v)})
 print("clips:",len(clips),"boxes:",boxes,"label counts:",dict(lab))
-json.dump(clips,open('/tmp/z5/clips.json','w'))
+json.dump(clips,open(args.out,'w'))
+print("per-clip JSON written to", args.out)
 def runs(fr,gap=5):
+    """Merge frame numbers into (start, end) intervals, bridging gaps of at most ``gap`` frames."""
     if not fr: return []
     out=[];s=p=fr[0]
     for x in fr[1:]:
