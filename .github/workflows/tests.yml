@@ -1,0 +1,45 @@
+name: tests
+
+# Both suites are CPU-only and need neither the checkpoint nor a video, so CI installs
+# only what they import: numpy, OpenCV (13 of the 22 src tests use it), PyYAML (the
+# deploy-kit test parses docker-compose.yml with it) and pytest. torch and ultralytics
+# are deliberately not installed: nothing in tests/ imports them, and installing them
+# would add about 2 GB and several minutes to every run.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install the test dependencies
+        run: pip install --quiet numpy opencv-python-headless pyyaml pytest
+
+      - name: Run both suites
+        run: python -m pytest tests integrations/n8n/tests -q
+
+      - name: Check the deployed page matches results/figures
+        run: python scripts/sync_site_assets.py --check
+
+      - name: Check every script can print its help
+        run: |
+          python src/run_demo.py --help > /dev/null
+          python src/derive_submersion_events.py --help > /dev/null
+          python src/alerts.py --help > /dev/null
+          python src/incident_emitter.py --help > /dev/null
+          python experiments/external-datasets-2026-12/materialize.py --help > /dev/null
+          python experiments/external-datasets-2026-12/build_datasets.py --help > /dev/null
+          python experiments/external-datasets-2026-12/build_uddd.py --help > /dev/null
+          python experiments/external-datasets-2026-12/z5cc_label_stats.py --help > /dev/null
+          python experiments/external-datasets-2026-12/train_yolo26n.py --help > /dev/null
+          python scripts/sync_site_assets.py --help > /dev/null
