@@ -1,3 +1,15 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="site/assets/brand/ninu-seal-on-dark.png">
+    <img src="site/assets/brand/ninu-seal.png" width="76" height="76" alt="New Ismailia National University">
+  </picture>
+  &nbsp;&nbsp;&nbsp;
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="site/assets/brand/ninu-engineering-on-dark.png">
+    <img src="site/assets/brand/ninu-engineering.png" width="76" height="68" alt="Faculty of Engineering, New Ismailia National University">
+  </picture>
+</p>
+
 # Real-Time Drowning & Submersion Detection
 
 A computer-vision pipeline that turns pool footage into a per-swimmer picture of what is happening over time: who is in the water, who has gone under, how long they have been under, and how the cues around them are moving. It runs on ordinary CCTV or IP-camera streams, on a single GPU, at better than 30 FPS.

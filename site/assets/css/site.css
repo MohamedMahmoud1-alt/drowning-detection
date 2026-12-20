@@ -180,6 +180,26 @@ html[lang="ar"] .chip{font-family:var(--font-ar);letter-spacing:0;text-transform
 .brand svg{width:22px;height:22px;color:var(--accent)}
 .brand-name{font-family:var(--font-mono);font-size:13px;letter-spacing:.22em;font-weight:500}
 .brand-ar{font-family:var(--font-ar);font-size:15px;color:var(--ink-3);margin-inline-start:2px}
+
+/* ---------- institutional marks (New Ismailia National University) ---------- */
+/* Two files per mark: the clean artwork for light surfaces, and a copy with a
+   white backing ring for dark ones. Only one is displayed at a time, so the
+   seal itself is never recoloured, only backed. */
+.mk{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;line-height:0}
+.mk img{display:block;width:100%;height:100%;object-fit:contain}
+.mk .mk-d{display:none}
+[data-theme="dark"] .mk .mk-l{display:none}
+[data-theme="dark"] .mk .mk-d{display:block}
+.brand-sep{width:1px;height:16px;background:var(--line-2);margin-inline-start:6px;flex:0 0 auto}
+.brand .brand-mk{width:30px;height:30px;margin-inline-start:8px}
+.inst-marks{display:flex;align-items:center;gap:14px;margin-bottom:14px}
+.inst-marks .mk{width:46px;height:46px}
+.inst-name{font-size:10.5px;letter-spacing:.07em;text-transform:uppercase;color:var(--ink-3);line-height:1.55;margin:0 0 12px;max-width:36ch}
+html[lang="ar"] .inst-name{font-family:var(--font-ar);letter-spacing:0;text-transform:none;font-size:12px}
+.side-inst{display:flex;align-items:center;gap:9px;padding:9px 10px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
+.side-inst .mk{width:26px;height:26px}
+.side-inst-name{font-size:10.5px;line-height:1.45;color:var(--ink-3)}
+html[lang="ar"] .side-inst-name{font-family:var(--font-ar);font-size:11px;line-height:1.6}
 .nav-links{display:flex;gap:26px;margin-inline-start:auto;font-size:14px;color:var(--ink-2)}
 .nav-links a{position:relative;padding-block:4px}
 .nav-links a:hover{color:var(--ink)}
@@ -620,6 +640,8 @@ html[data-theme="dark"] .img-frame{background:#0d1214}
   .frame-foot .v{font-size:15px}
   .topbar .shell{height:58px;gap:10px}
   .brand-ar{display:none}
+  /* the top bar is already full at 390 px; the cover keeps the pair in the footer */
+  .brand .brand-mk,.brand-sep{display:none}
   .top-actions .btn span.long{display:none}
   .stage-row,.chain,.chain-note{grid-template-columns:1fr}
   
