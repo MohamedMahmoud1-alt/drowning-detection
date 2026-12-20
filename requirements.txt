@@ -18,3 +18,6 @@ tqdm>=4.66               # transformers progress bars
 
 # Dataset build scripts (experiments/external-datasets-2026-12/)
 Pillow>=10.0
+
+# Tests (python -m pytest tests integrations/n8n/tests)
+pytest>=7

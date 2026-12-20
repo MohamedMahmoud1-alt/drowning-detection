@@ -142,18 +142,10 @@ python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
-The `src/` unit tests need no GPU, no weights and no video. Run them from the
-repository root with:
+Both test suites need no GPU, no weights and no video. From the repository root:
 
 ```bash
-python -m unittest discover -s tests -p 'test_*.py'
-```
-
-The n8n integration has its own suite; run it from `integrations/n8n/tests`, which
-is where its `support` module is importable:
-
-```bash
-python -m unittest discover -s integrations/n8n/tests -p 'test_*.py'
+python -m pytest tests integrations/n8n/tests
 ```
 
 Phone alerts are optional and off by default. To have critical events reach a phone through Telegram, set these before running (see [Telegram alerts](#telegram-alerts)):
