@@ -663,6 +663,8 @@
       el.textContent = T(key);
     });
   }
+  var LOAD_HINT_MS = 45000;
+  var detLoadHint = { clip: 0, camera: 0 };
   function detEls(kind) {
     return {
       video: kind === 'clip' ? clipVideo : camVideo,
@@ -672,6 +674,9 @@
     };
   }
   function detStatus(kind, key, isError) {
+    if (detLoadHint[kind] && key && key !== 'app.det.st.loading' && key !== 'app.det.st.loading2') {
+      clearTimeout(detLoadHint[kind]); detLoadHint[kind] = 0;
+    }
     detLast[kind] = { key: key || '', err: !!isError, on: !!(detLast[kind] && detLast[kind].on) };
     var el = $('[data-det-status="' + kind + '"]');
     if (!el) return;
@@ -696,6 +701,13 @@
     if (kind === 'camera' && !cam.stream) { detOff(kind); detStatus(kind, 'app.det.st.nocam', true); return; }
     if (!e.video || !e.canvas) return;
     detStatus(kind, 'app.det.st.loading', false);
+    /* a slow connection should not look like a hang: say it is still going */
+    clearTimeout(detLoadHint[kind]);
+    detLoadHint[kind] = setTimeout(function () {
+      if (detLast[kind] && detLast[kind].key === 'app.det.st.loading') {
+        detStatus(kind, 'app.det.st.loading2', false);
+      }
+    }, LOAD_HINT_MS);
     detLast[kind].on = true;
     setDetCopy(kind, true);
     e.canvas.hidden = false;
