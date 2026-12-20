@@ -609,7 +609,14 @@ class IncidentEmitter:
 
     # -------------------------------------------------------------- public API
     def handle_event(self, event: Mapping[str, Any], frame: Any = None, clip: Optional[Dict[str, Any]] = None) -> bool:
-        """Queue one incident payload if the event deserves one. Returns True when queued."""
+        """Queue one incident payload if the event deserves one. Returns True when queued.
+
+        Never raises and never blocks: this runs on the video thread. If the
+        payload cannot be built at all (a malformed event, an image stack that
+        threw), the raw event goes to the fallback notifier rather than
+        disappearing: a warning that cannot be turned into a payload is still a
+        warning.
+        """
         try:
             if not self.enabled or not isinstance(event, Mapping):
                 return False
@@ -619,6 +626,7 @@ class IncidentEmitter:
             return self._enqueue(payload)
         except Exception:                                        # never break the pipeline
             log.exception("Incident emitter failed for event %r", event.get("event_type"))
+            self._fallback_for_event(event)
             return False
 
     def build_for_event(
@@ -738,14 +746,27 @@ class IncidentEmitter:
             time.sleep(0.02)
 
     def close(self, timeout: float = 10.0) -> None:
+        """Stop the worker, letting a queued payload finish if it can.
+
+        The worker is only forgotten once it has actually exited. It can still be
+        alive after the timeout, mid-retry against a dead webhook, and clearing
+        the handle then would let the next ``handle_event`` start a second worker
+        that drains the same queue, sending every incident twice.
+        """
         self._stop.set()
-        if self._worker is not None:
-            try:
-                self._queue.put_nowait(None)
-            except queue.Full:
-                pass
-            self._worker.join(timeout=timeout)
+        worker = self._worker
+        if worker is None:
+            return
+        try:
+            self._queue.put_nowait(None)
+        except queue.Full:
+            pass
+        worker.join(timeout=timeout)
+        if not worker.is_alive():
             self._worker = None
+        else:
+            log.warning("Incident worker still running after %.1fs; it will exit after the current retry",
+                        timeout)
 
     def stats(self) -> Dict[str, int]:
         return {
@@ -774,24 +795,29 @@ class IncidentEmitter:
         }
 
     def _enqueue(self, payload: Dict[str, Any], url: Optional[str] = None) -> bool:
+        """Queue a payload, or page through the fallback if the queue is full.
+
+        Deliberately does not drop the oldest entry to make room. For a stream of
+        log lines that would be right; here the oldest entry is the one that
+        opened the incident, so dropping it could leave n8n holding a
+        `surfaced` event for an incident it never saw while the alarm itself is
+        gone. A full queue means the webhook is not keeping up, which is exactly
+        the condition the fallback exists for.
+        """
         self._ensure_worker()
         item = {"payload": payload, "url": url}
         try:
             self._queue.put_nowait(item)
             return True
         except queue.Full:
-            try:
-                self._queue.get_nowait()
-                self._dropped += 1
-            except queue.Empty:
-                pass
-            try:
-                self._queue.put_nowait(item)
-                return True
-            except queue.Full:
-                self._dropped += 1
-                log.warning("Incident queue full; dropping %s", payload.get("incident_id"))
-                return False
+            self._dropped += 1
+            log.error(
+                "Incident queue is full (%d waiting) and %s could not be queued; "
+                "using the fallback notifier",
+                self.config.queue_size, payload.get("incident_id"),
+            )
+            self._offer_fallback(payload)
+            return False
 
     def _ensure_worker(self) -> None:
         with self._lock:
@@ -821,6 +847,17 @@ class IncidentEmitter:
                     self._offer_fallback(item["payload"])
             finally:
                 self._busy = False
+
+    def _fallback_for_event(self, event: Mapping[str, Any]) -> None:
+        """Page through the fallback notifier with the raw event."""
+        if self.fallback is None:
+            return
+        try:
+            self.fallback.handle_event(event)
+            self._fallbacks += 1
+            log.warning("Fell back to the direct notifier for %r", event.get("event_type"))
+        except Exception:                                        # pragma: no cover
+            log.exception("Fallback notifier failed for %r", event.get("event_type"))
 
     def _offer_fallback(self, payload: Mapping[str, Any]) -> None:
         """A failed hand-off must still page someone, using the old alert path."""

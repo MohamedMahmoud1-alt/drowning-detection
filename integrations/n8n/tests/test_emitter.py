@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import json
+import threading
+import time
 import unittest
 from unittest import mock
 
@@ -230,6 +232,86 @@ class TestDelivery(unittest.TestCase):
         result = emitter.emit_now(payload)
         self.assertFalse(result["ok"])
         self.assertEqual(emitter.stats()["failed"], 1)
+
+
+class BlockingPoster:
+    """A poster that holds the worker inside a request until the test lets go."""
+
+    def __init__(self, release: threading.Event) -> None:
+        self.started = threading.Event()
+        self.release = release
+
+    def post(self, payload, url=None):
+        self.started.set()
+        self.release.wait(5)
+        return {"ok": True}
+
+
+class TestBackpressure(unittest.TestCase):
+    """A queue that fills up must page somebody, not lose the alarm."""
+
+    def test_a_full_queue_falls_back_instead_of_dropping(self) -> None:
+        release = threading.Event()
+        poster = BlockingPoster(release)
+        fallback = FakeFallback()
+        config = EmitterConfig(webhook_url="https://n8n.test/x", queue_size=1)
+        emitter = IncidentEmitter(config=config, fallback=fallback, poster=poster)
+
+        self.assertTrue(emitter.handle_event(synthetic_event(3)))
+        self.assertTrue(poster.started.wait(2), "the worker never started")
+        self.assertTrue(emitter.handle_event(synthetic_event(7)), "second event should queue")
+        self.assertFalse(emitter.handle_event(synthetic_event(9)), "third event should not queue")
+
+        self.assertEqual(len(fallback.events), 1, "the dropped alert did not reach the fallback")
+        self.assertEqual(fallback.events[0]["canonical_id"], 9)
+        self.assertEqual(emitter.stats()["dropped"], 1)
+
+        release.set()
+        emitter.flush(timeout=5)
+        emitter.close()
+
+    def test_a_broken_event_still_reaches_the_fallback(self) -> None:
+        fallback = FakeFallback()
+        emitter = emitter_with(EmitterConfig(webhook_url="https://n8n.test/x"),
+                               poster=FakePoster([{"ok": True}]), fallback=fallback)
+        bad = {"event_type": "CRITICAL_DROWNING_ALARM", "canonical_id": "not-a-number"}
+        self.assertFalse(emitter.handle_event(bad))
+        self.assertEqual(len(fallback.events), 1)
+        self.assertEqual(fallback.events[0]["event_type"], "CRITICAL_DROWNING_ALARM")
+
+    def test_close_does_not_leave_a_second_worker_draining_the_queue(self) -> None:
+        release = threading.Event()
+        poster = BlockingPoster(release)
+        emitter = emitter_with(EmitterConfig(webhook_url="https://n8n.test/x"), poster=poster)
+
+        emitter.handle_event(synthetic_event(3))
+        self.assertTrue(poster.started.wait(2))
+        emitter.close(timeout=0.05)                    # worker is still inside the request
+        self.assertIsNotNone(emitter._worker, "close forgot a worker that is still alive")
+
+        emitter._ensure_worker()                       # must not spawn a competitor
+        workers = [t for t in threading.enumerate() if t.name == "n8n-incidents"]
+        self.assertEqual(len(workers), 1, f"{len(workers)} workers are draining one queue")
+
+        release.set()
+        emitter._stop.clear()
+        emitter.close(timeout=5)
+
+    def test_the_video_thread_never_waits_on_the_network(self) -> None:
+        """handle_event must return while the worker is stuck in a request."""
+        release = threading.Event()
+        poster = BlockingPoster(release)
+        emitter = emitter_with(EmitterConfig(webhook_url="https://n8n.test/x"), poster=poster)
+
+        started = time.monotonic()
+        for swimmer in range(1, 6):
+            emitter.handle_event(synthetic_event(swimmer))
+        elapsed = time.monotonic() - started
+        self.assertLess(elapsed, 0.5, f"handle_event blocked for {elapsed:.2f}s")
+
+        release.set()
+        emitter.flush(timeout=5)
+        emitter.close()
 
 
 if __name__ == "__main__":
