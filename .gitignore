@@ -26,6 +26,8 @@ training_runs/
 # The rendered UDDD demo ships with the repo; its source clips are rebuilt from the
 # dataset by scripts/uddd_demo/build_clips.py and stay out (48 MB of re-encoded frames).
 !demo/uddd_pool_demo.mp4
+# The narrated English walkthrough ships as well; it is a presentation cut, not rendered material.
+!demo/naja_english_walkthrough.mp4
 *.avi
 *.mov
 *.mkv
