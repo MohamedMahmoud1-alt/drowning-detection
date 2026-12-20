@@ -68,6 +68,7 @@ class SwimmerTrack:
     vx: float = 0.0
     vy: float = 0.0
     drown_ema: float = 0.0
+    max_drown_ema: float = 0.0          # highest drown_ema this swimmer ever reached
     sink_cue: float = 0.0
     conf_drop_cue: float = 0.0
 
@@ -455,6 +456,7 @@ class SubmersionDetector:
                 trk.vy = a * ((cy - trk.last_cy) / dt) + (1.0 - a) * trk.vy
 
             trk.drown_ema = a * (1.0 if cid_class == 1 else 0.0) + (1.0 - a) * trk.drown_ema
+            trk.max_drown_ema = max(trk.max_drown_ema, trk.drown_ema)
             trk.last_frame = frame_idx
             trk.last_sec = now_sec
             trk.last_bbox = bbox
@@ -727,7 +729,8 @@ class SubmersionDetector:
                     "disappear_reason": t.disappear_reason,
                     "submersion_episodes": t.submersion_episodes,
                     "max_submerged_sec": round(t.max_submerged_sec, 3),
-                    "peak_drown_ema": round(t.drown_ema, 3),
+                    "peak_drown_ema": round(t.max_drown_ema, 3),
+                    "final_drown_ema": round(t.drown_ema, 3),
                     "peak_behavior_threat": round(t.max_behavior_threat, 3),
                     "final_risk_score": t.risk_score,
                 }

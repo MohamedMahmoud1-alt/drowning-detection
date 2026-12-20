@@ -75,5 +75,32 @@ class TestIou(unittest.TestCase):
         self.assertAlmostEqual(compute_iou((0, 0, 10, 10), (5, 0, 15, 10)), 1 / 3)
 
 
+class TestPeakDrownEma(unittest.TestCase):
+    """``build_summary`` promised a peak and reported a final value."""
+
+    def _detection(self, track_id: int, cls: int, box=(100, 100, 140, 160)) -> dict:
+        x1, y1, x2, y2 = box
+        return {
+            "track_id": track_id, "class_id": cls, "class_name": "drown" if cls else "swim",
+            "confidence": 0.5, "x1": x1, "y1": y1, "x2": x2, "y2": y2,
+            "cx": (x1 + x2) / 2.0, "cy": (y1 + y2) / 2.0,
+        }
+
+    def test_peak_is_kept_after_the_ema_decays(self) -> None:
+        cfg = SubmersionConfig(fps=30.0, frame_width=1280, frame_height=720, ema_alpha=0.5)
+        det = SubmersionDetector(cfg)
+        for frame in range(6):
+            det.step(frame, [self._detection(1, 1)], frame / 30.0)
+        peak_at_six = det.tracks[1].drown_ema
+        for frame in range(6, 16):
+            det.step(frame, [self._detection(1, 0)], frame / 30.0)
+
+        swimmer = det.build_summary()["swimmers"][0]
+        self.assertGreater(peak_at_six, 0.9)
+        self.assertLess(det.tracks[1].drown_ema, 0.1, "the EMA should have decayed")
+        self.assertAlmostEqual(swimmer["peak_drown_ema"], peak_at_six, places=3)
+        self.assertAlmostEqual(swimmer["final_drown_ema"], det.tracks[1].drown_ema, places=3)
+
+
 if __name__ == "__main__":
     unittest.main()
