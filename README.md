@@ -33,6 +33,8 @@ The system is built as four layers that each answer a different question:
 
 **It is in-domain.** The clips come from the same recordings the model was trained on, so the demo shows the pipeline working end to end; it is not evidence that the detector generalises to a new pool. [`docs/UDDD-DEMO.md`](docs/UDDD-DEMO.md) says exactly what was rendered, which takes, and how to regenerate it.
 
+[`demo/naja_english_walkthrough.mp4`](demo/naja_english_walkthrough.mp4) is a narrated walkthrough of the same footage and the same pipeline, from the detection and the tracker through the state machine, the browser site and the alert chain; its narration is in [`demo/naja_english_walkthrough_script.txt`](demo/naja_english_walkthrough_script.txt). Same in-domain footage and same demo checkpoint, and the escalation it shows is a local simulation that sends no message.
+
 ---
 
 ## Results

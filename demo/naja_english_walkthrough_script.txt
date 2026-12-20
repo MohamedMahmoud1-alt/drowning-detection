@@ -1,0 +1,25 @@
+NAJA | English narration
+
+1
+This project tries to solve one problem. The pool camera sees everything, but nobody is watching the screen. So we made the picture itself raise the alarm.
+
+2
+Here is the whole idea. The model finds the people in the frame. The tracker gives each one a fixed id. The state machine measures how long each swimmer has been under the water, and raises a warning when that time passes a safe limit.
+
+3
+What you are watching is not an animation and not an edit. It is a model trained on the real UDDD dataset, running on continuous clips taken from that same dataset, and the video says so on every frame. In all three clips, the box stays on the same person from the first frame to the last, and the id never changes.
+
+4
+The box carries three things: the id, the alert level, and the submersion clock. The colour moves from green to amber to red. And when the event fires, the banner above names it exactly.
+
+5
+And this is not only a video. There is a working site, and the detector itself runs inside the browser, on your machine, not on a server. You pick the recorded run, or upload a clip of your own, or switch on the camera. The box appears immediately with the state written on it. And your video is never uploaded anywhere.
+
+6
+There is also a choice of where the detector runs: the processor, the graphics card, or auto, which decides for you. And the readout next to the speed tells you which one is running right now.
+
+7
+There is an alert chain as well. The incident is logged, the lifeguard gets a notification with the picture of the event, and if there is no response inside the time window, the escalation reaches the supervisor.
+
+8
+What has been built: a model, tracking, a state machine, a working site, and an alert chain. And every number in the repository states how it was measured, and on what data.
