@@ -6,7 +6,7 @@ Three stages turn a video stream into alarms. A fourth, optional stage adds a be
 frame ──► YOLO26n ──► ByteTrack ──► canonical IDs ──► temporal state machine ──► events
              ▲                            ▲                    ▲
              │                            │                    │
-        best.pt (5.2 MB)        pool_bytetrack.yaml      VideoMAE (optional)
+        best.pt (5.4 MB)        pool_bytetrack.yaml      VideoMAE (optional)
 ```
 
 Everything below is implemented in `src/` and is exactly what the code does; the threshold values are the dataclass defaults in `src/submersion_detector.py` and the pipeline constructor in `src/realtime_pipeline.py`.

@@ -21,7 +21,7 @@ All figures below are measured from artifacts produced by the project itself, on
 
 | What | Value | Source artifact |
 | --- | --- | --- |
-| Detector | YOLO26n, 2 classes, 2,561,683 parameters, 5.2 MB checkpoint | `results/model_summary.json` |
+| Detector | YOLO26n, 2 classes, 2,561,683 parameters, 5.4 MB checkpoint | `results/model_summary.json` |
 | Validation, best epoch (5/10) | P 0.400 · R 0.477 · mAP@50 0.349 · mAP@50-95 0.160 | `results/training_results.csv` |
 | Validation, final epoch (10/10) | P 0.408 · R 0.501 · mAP@50 0.348 · mAP@50-95 0.156 | `results/training_results.csv` |
 | Throughput, 524-frame pool clip | 19.7 ms mean / 20.9 ms p95 per frame · 53.2 FPS (single T4, model input 640 px, source 1280×720) | `results/realtime_report_test_pool.json` |
@@ -29,7 +29,7 @@ All figures below are measured from artifacts produced by the project itself, on
 | Events on the same clip | 11 submersion starts · 29 boundary exits · 14 recoveries · **0 warnings, 0 critical alarms** | `results/realtime_report_test_pool.json` |
 | Training setup | 10 epochs · 320 px · batch 16 · AdamW · AMP · 54 min | checkpoint metadata |
 
-Two things worth saying plainly:
+Three things worth saying plainly:
 
 - **The detector is an early baseline, not a finished model.** Ten epochs at 320 px is enough to prove the pipeline works end to end, not enough to trust the detector on a new pool. `docs/EVALUATION.md` breaks down where it fails and what the failure costs downstream.
 - **There is no held-out test split in the artifacts.** The numbers above are validation numbers on the project's own split. Treat them as an honest baseline, not as a claim of field accuracy.
@@ -95,7 +95,7 @@ The full design, thresholds and event catalogue are in [`docs/ARCHITECTURE.md`](
 ├── notebooks/
 │   └── computer-vision.ipynb     Colab that builds, runs and benchmarks the pipeline
 ├── weights/
-│   └── best.pt                   Trained YOLO26n checkpoint, 5.2 MB, swim/drown head
+│   └── best.pt                   Trained YOLO26n checkpoint, 5.4 MB, swim/drown head
 ├── results/
 │   ├── training_results.csv      Per-epoch detector metrics
 │   ├── realtime_report_test_pool.json   Full run report on the 524-frame test clip
@@ -107,6 +107,10 @@ The full design, thresholds and event catalogue are in [`docs/ARCHITECTURE.md`](
 │   ├── EVALUATION.md             How good the model actually is, measured and unpacked
 │   ├── DATA.md                   Dataset, labels and how to obtain them
 │   └── IMPROVEMENTS.md           What to fix next, ordered by impact
+├── site/
+│   ├── index.html                Project page: results, figures, demo clip
+│   └── assets/                   Demo clip, frames and the figures the page shows
+├── .env.example                  Variable names for the optional Telegram alerts
 └── requirements.txt
 ```
 
@@ -131,7 +135,7 @@ export TELEGRAM_ALERT_TIMEOUT_SEC=10   # HTTP timeout per attempt
 export TELEGRAM_ALERT_RETRIES=3        # attempts per message, with backoff
 ```
 
-The trained checkpoint ships with the repository at `weights/best.pt` (5.2 MB), so a clone can run inference without downloading anything. Put a video somewhere outside the repository (see [Data and weights](#data-and-weights)) and run:
+The trained checkpoint ships with the repository at `weights/best.pt` (5.4 MB), so a clone can run inference without downloading anything. Put a video somewhere outside the repository (see [Data and weights](#data-and-weights)) and run:
 
 ```bash
 python src/run_demo.py \
@@ -169,7 +173,7 @@ Each message carries the swimmer ID, the risk level, the event type, a wall-cloc
 **Setup.**
 
 1. In Telegram, message [@BotFather](https://t.me/BotFather), send `/newbot`, and keep the token it returns.
-2. Send your new bot any message (a bot cannot open a chat first), then read the chat id. The project's own alert chat is `8803615964`:
+2. Send your new bot any message (a bot cannot open a chat first), then read the chat id:
 
    ```bash
    curl -s "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/getUpdates" \

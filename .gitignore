@@ -8,7 +8,7 @@ venv/
 
 # Model weights and datasets (see docs/DATA.md)
 *.pt
-# ...except the inference checkpoint that ships with the repo (5.2 MB)
+# ...except the inference checkpoint that ships with the repo (5.4 MB)
 !weights/best.pt
 *.pth
 *.onnx
@@ -20,8 +20,9 @@ yolo_dataset/
 runs/
 training_runs/
 
-# Video and media
+# Video and media (the short demo clip on the project page is the one exception)
 *.mp4
+!site/assets/demo_clip.mp4
 *.avi
 *.mov
 *.mkv

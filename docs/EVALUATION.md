@@ -40,10 +40,10 @@ Derived:
 
 | Class | Precision | Recall |
 | --- | --- | --- |
-| `drown` | 1,491 / 3,399 = **43.9 %** | 1,491 / 3,399 = **43.9 %** |
-| `swim` | 2,549 / 10,608 = **24.0 %** | 2,549 / 10,608 = **24.0 %** |
+| `drown` | 1,491 / 11,592 = **12.9 %** | 1,491 / 3,399 = **43.9 %** |
+| `swim` | 2,549 / 6,425 = **39.7 %** | 2,549 / 10,608 = **24.0 %** |
 
-Two things follow. First, the detector is weak at this operating point: roughly one in two alarms from the detector alone would be wrong, and it misses more than half of the true drown boxes. Second, the dominant error is **background false positives** (4,703 boxes confidently called `drown` on background), which is the direct cost of running at `conf = 0.18` in the pipeline.
+Two things follow. First, the detector is weak at this operating point: about seven in eight boxes it calls `drown` are wrong, and it misses more than half of the true drown boxes. Second, the dominant error is **background false positives** (4,703 boxes confidently called `drown` on background), which is the direct cost of running at `conf = 0.18` in the pipeline.
 
 That trade is deliberate. A missed swimmer is unrecoverable; a false box is filtered by the temporal layer, which requires a swimmer to *stay* classified as drowning, or to *stay* submerged, before anything escalates. But the trade only works because Stage 3 is doing real filtering — the detector alone is not usable.
 
@@ -114,6 +114,6 @@ That is the most useful sentence in this document: the whole system ran with rou
 
 ## Honest summary
 
-The engineering is sound and measured: the pipeline runs in real time with headroom, the tracking layer does what it claims, and the whole thing is reproducible from the artifacts. The **model** is a weak baseline — mAP@50 0.35 and roughly 44 % precision/recall on the `drown` class — trained for a tenth of the time and at a quarter of the resolution a production version would need.
+The engineering is sound and measured: the pipeline runs in real time with headroom, the tracking layer does what it claims, and the whole thing is reproducible from the artifacts. The **model** is a weak baseline — mAP@50 0.35, and roughly 13 % precision with 44 % recall on the `drown` class at conf 0.25 — trained for a tenth of the time and at a quarter of the resolution a production version would need.
 
 If someone asks "does this work?", the accurate answer is: the pipeline runs, in real time, and tracks swimmers through submersion; the detector is early; the alarm thresholds have never fired on real data; and the combination has not been validated against labelled drowning events. `docs/IMPROVEMENTS.md` lists what would change that, in order of impact.

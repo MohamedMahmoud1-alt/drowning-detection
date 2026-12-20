@@ -150,7 +150,7 @@
       <div class="metric"><div class="v">53.2 FPS</div><div class="k">throughput, one T4</div></div>
       <div class="metric"><div class="v">19.7 ms</div><div class="k">mean latency, 640 px input</div></div>
       <div class="metric"><div class="v">2.56 M</div><div class="k">detector parameters</div></div>
-      <div class="metric"><div class="v">5.2 MB</div><div class="k">model size</div></div>
+      <div class="metric"><div class="v">5.4 MB</div><div class="k">model size</div></div>
     </div>
   </div>
 </div>
@@ -303,7 +303,7 @@
       <div class="card">
         <p>Reading it honestly:</p>
         <ul class="clean warn">
-          <li>Of all boxes the model calls <code>drown</code>, only about <strong>44 %</strong> really are drown boxes — the rest are swimmers and background.</li>
+          <li>Of all boxes the model calls <code>drown</code>, only about <strong>13 %</strong> really are drown boxes — the rest are swimmers and background.</li>
           <li>It misses more than half of the true <code>drown</code> boxes at this confidence.</li>
           <li>Background false positives are the dominant error, which is exactly what the low-confidence setting is designed to trade against.</li>
         </ul>
