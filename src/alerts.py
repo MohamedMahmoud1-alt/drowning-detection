@@ -299,18 +299,25 @@ class TelegramAlerter:
     def close(self, timeout: float = 10.0) -> None:
         """Stop the worker, letting queued alerts finish first."""
         worker = self._worker
-        if worker is not None:
-            # The sentinel is queued behind everything already waiting, so the worker
-            # delivers the backlog and then breaks. Setting _stop first would make the
-            # loop exit at the top of the next iteration and drop the backlog instead.
-            try:
-                self._queue.put(None, timeout=1.0)
-            except queue.Full:
-                pass
-            worker.join(timeout=timeout)
-            if worker.is_alive():                     # a slow retry is still running
-                self._stop.set()
-                worker.join(timeout=1.0)
+        if worker is None:
+            self._stop.set()
+            return
+        # The sentinel is queued behind everything already waiting, so the worker
+        # delivers the backlog and then breaks. Setting _stop first would make the
+        # loop exit at the top of the next iteration and drop the backlog instead.
+        try:
+            self._queue.put(None, timeout=1.0)
+        except queue.Full:
+            pass
+        worker.join(timeout=timeout)
+        if worker.is_alive():                         # a slow retry is still running
+            self._stop.set()
+            worker.join(timeout=1.0)
+        if not worker.is_alive():
+            # Only forget the worker once it has actually exited. It can outlive the
+            # timeout mid-retry, and clearing the handle then would let the next
+            # handle_event() start a second worker on the same queue, sending every
+            # message twice.
             self._worker = None
         self._stop.set()
 

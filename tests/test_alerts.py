@@ -74,6 +74,25 @@ class TestShutdownDrains(unittest.TestCase):
         alerter.close()
 
 
+    def test_close_does_not_forget_a_worker_that_is_still_running(self) -> None:
+        """A worker that outlives the join must stay referenced.
+
+        Clearing ``_worker`` while the thread is still mid-retry lets the next
+        ``handle_event`` call ``_ensure_worker``, which starts a second thread
+        draining the same queue: every message is then sent twice.
+        """
+        alerter = RecordingAlerter(delay=1.2)  # longer than the two joins in close()
+        alerter.handle_event(critical_event(1))
+        time.sleep(0.05)                       # the worker is inside _post
+
+        alerter.close(timeout=0.05)            # both joins expire before the send returns
+
+        self.assertIsNotNone(alerter._worker, "the still-running worker was forgotten")
+        alerter.flush(timeout=5.0)
+        alerter.close(timeout=5.0)
+        self.assertEqual(len(alerter.sent), 1)
+
+
 class TestCooldown(unittest.TestCase):
     def test_a_dropped_alert_does_not_start_the_cooldown(self) -> None:
         """A message that never reached the queue must not suppress the next one.

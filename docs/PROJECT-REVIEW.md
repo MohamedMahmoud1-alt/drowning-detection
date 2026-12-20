@@ -257,10 +257,14 @@ untouched. An n8n webhook URL is a bearer credential: the UUID in the path is th
 only thing between the internet and the workflow. Keep the scheme and host, replace
 the path.
 
-**R3 (Medium) — the same shutdown-drain bug as H4.** `IncidentEmitter.close()` had
-the identical `_stop`-before-sentinel ordering and the identical `_busy` race in
-`flush()`. It is fixed in `src/alerts.py` on this branch; the same change is needed
-in `src/incident_emitter.py`.
+**R3 (Medium) — the same shutdown-drain bug as H4 is still present.** I checked
+`origin/n8n-review`: `IncidentEmitter.close()` there still sets `_stop` before
+queueing the sentinel, so the backlog is still discarded, and `flush()` still races
+on `_busy`. That branch did fix a different and real bug in the same method — a
+worker that outlives the join was being forgotten, letting the next call start a
+second thread on the same queue and send everything twice. That fix was worth
+having, so the equivalent guard is now in `src/alerts.py` on this branch. The two
+changes are compatible; `src/incident_emitter.py` needs both.
 
 ---
 
@@ -284,9 +288,9 @@ Things this review could not or should not fix, with the reason.
 
 | | Before | After |
 | --- | --- | --- |
-| `src/` unit tests (`tests/`) | 0 | 21 |
+| `src/` unit tests (`tests/`) | 0 | 22 |
 | n8n integration suite | 102 | 102 (unchanged) |
-| **Passing** | **101 / 102** with OpenCV installed; 102 / 102 without | **123 / 123**, once R1 is applied on the n8n branch |
+| **Passing** | **101 / 102** with OpenCV installed; 102 / 102 without | **124 / 124**, once R1 is applied on the n8n branch |
 
 The one pre-existing failure is R1, above: it lives in `src/incident_emitter.py`,
 which this branch does not own. Until it is fixed there, the n8n suite reports 1
