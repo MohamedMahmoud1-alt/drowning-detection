@@ -307,7 +307,7 @@ python -m unittest discover -s integrations/n8n/tests -p 'test_*.py'
 
 | Area | Method |
 | --- | --- |
-| Every number in `README.md` and `docs/` | Re-derived from `results/model_summary.json`, `results/training_results.csv`, `results/realtime_report_test_pool.json`, `results/derived_event_summary.json`, `labels/derived/*.json` and the checkpoint's own size |
+| Every number in `README.md`, `docs/DATA.md`, `docs/EVALUATION.md`, `docs/EVENT_ANNOTATION.md`, `docs/ARCHITECTURE.md`, `docs/IMPROVEMENTS.md` and `site/index.html` | Re-derived from `results/model_summary.json`, `results/training_results.csv`, `results/realtime_report_test_pool.json`, `results/derived_event_summary.json`, `labels/derived/*.json` and the checkpoint's own size. `docs/EXPERIMENTS.md` belongs to the training agent and was read, not audited number by number |
 | Confusion-matrix arithmetic in `docs/EVALUATION.md` | Recomputed all four precision and recall figures from the published cell counts |
 | Secrets | Full-history scan of all 29 commits for token, key and private-key patterns |
 | Committed artifacts | Notebook output blocks, image assets, duplicated figures, orphan files |
