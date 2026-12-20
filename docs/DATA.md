@@ -6,7 +6,7 @@ The dataset and every large artifact live outside this repository. This page say
 
 | Property | Value |
 | --- | --- |
-| Clips | 91 |
+| Clips | 91 clip segments, cut from 62 source videos |
 | Labelled frames | 48,070 |
 | Bounding boxes | 99,602 |
 | Class balance | `swim` 75,096 · `drown` 24,506 (3.1 : 1) |
