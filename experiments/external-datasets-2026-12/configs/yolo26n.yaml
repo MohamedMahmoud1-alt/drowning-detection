@@ -1,0 +1,20 @@
+# One hyperparameter set for every dataset in this experiment, so the comparison is apples to apples.
+# Override any of these from the command line (--epochs/--imgsz/--batch/--seed/--workers).
+imgsz: 512
+epochs: 40
+batch: 16
+optimizer: AdamW
+lr0: 0.001
+lrf: 0.01
+weight_decay: 0.0005
+warmup_epochs: 3.0
+cos_lr: true
+patience: 12
+mosaic: 1.0
+close_mosaic: 10
+fliplr: 0.5
+hsv_s: 0.7
+hsv_v: 0.4
+seed: 0
+deterministic: true
+workers: 4

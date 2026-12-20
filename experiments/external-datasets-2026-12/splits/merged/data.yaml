@@ -1,0 +1,6 @@
+path: /downloads/drowning-data/build/merged_yolo
+train: images/train
+val: images/val
+test: images/test
+nc: 3
+names: ['drowning', 'swimming', 'out_of_water']

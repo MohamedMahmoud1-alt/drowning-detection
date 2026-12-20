@@ -1,0 +1,131 @@
+{
+ "grouping": "union of (a) source clip/photo key parsed from the filename with the trailing frame index stripped, scoped per dataset, and (b) 256-bit dHash near-duplicate links at hamming<=2 computed across both datasets; splits assigned per group so no source clip and no near-duplicate pair straddles train/val/test, in any of the three sets",
+ "records": 11990,
+ "filename_keys": 1943,
+ "groups": 1460,
+ "near_dup_links_le2": 18517,
+ "near_dup_links_le4": 31824,
+ "cross_dataset_links_le2": 44,
+ "split_images": {
+  "train": 7715,
+  "val": 2171,
+  "test": 2104
+ },
+ "split_class_boxes": {
+  "train": {
+   "2": 591,
+   "0": 8525,
+   "1": 5392
+  },
+  "val": {
+   "1": 1411,
+   "0": 1592,
+   "2": 41
+  },
+  "test": {
+   "0": 1455,
+   "1": 1996,
+   "2": 16
+  }
+ },
+ "residual_cross_split_near_dups": {
+  "2": 0,
+  "4": 452
+ },
+ "deeprescue_fixes": {
+  "string_coord_annotations": 72,
+  "dropped_boxes": 96,
+  "boxes_clipped": 7
+ },
+ "meepsn_fixes": {
+  "dropped_boxes": 0,
+  "boxes_clipped": 0,
+  "missing_label_files": 0
+ },
+ "sets": {
+  "deeprescue": {
+   "images": {
+    "train": 6745,
+    "test": 1676,
+    "val": 1569
+   },
+   "boxes": {
+    "train": 13277,
+    "test": 2810,
+    "val": 2282
+   },
+   "classes_per_split": {
+    "train": {
+     "drowning": 8120,
+     "swimming": 4566,
+     "out_of_water": 591
+    },
+    "test": {
+     "drowning": 1269,
+     "swimming": 1525,
+     "out_of_water": 16
+    },
+    "val": {
+     "swimming": 1027,
+     "drowning": 1214,
+     "out_of_water": 41
+    }
+   }
+  },
+  "meepsn": {
+   "images": {
+    "test": 428,
+    "train": 970,
+    "val": 602
+   },
+   "boxes": {
+    "test": 657,
+    "train": 1231,
+    "val": 762
+   },
+   "classes_per_split": {
+    "test": {
+     "swimming": 471,
+     "drowning": 186
+    },
+    "train": {
+     "swimming": 826,
+     "drowning": 405
+    },
+    "val": {
+     "swimming": 384,
+     "drowning": 378
+    }
+   }
+  },
+  "merged": {
+   "images": {
+    "train": 7715,
+    "test": 2104,
+    "val": 2171
+   },
+   "boxes": {
+    "train": 14508,
+    "test": 3467,
+    "val": 3044
+   },
+   "classes_per_split": {
+    "train": {
+     "drowning": 8525,
+     "swimming": 5392,
+     "out_of_water": 591
+    },
+    "test": {
+     "drowning": 1455,
+     "swimming": 1996,
+     "out_of_water": 16
+    },
+    "val": {
+     "swimming": 1411,
+     "drowning": 1592,
+     "out_of_water": 41
+    }
+   }
+  }
+ }
+}
