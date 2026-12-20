@@ -7,6 +7,8 @@ opencv-python>=4.8
 
 # Detection + tracking (src/realtime_pipeline.py)
 ultralytics>=8.2
+lapx>=0.5                # ByteTrack association; ultralytics imports it as `lap` and
+                         # otherwise auto-installs it on first tracked frame
 
 # Event derivation (src/derive_submersion_events.py, configs/submersion_events.yaml)
 pyyaml>=6.0

@@ -1,8 +1,27 @@
-import os, re, collections, random, pickle
+"""Rebuild the UDDD manifest and its contiguous-block split from the raw download.
+
+The balanced UDDD subset is three contiguous recordings, so a video-grouped split is
+impossible: this splits each class into contiguous temporal blocks with a 60-frame
+buffer between them, and reports the residual cross-split near-duplicates rather than
+hiding them. `materialize.py` reproduces the committed manifest without re-deriving it.
+
+    python build_uddd.py --source /kaggle/input/uddd/datasets --out ./build/uddd
+"""
+import argparse, os, re, collections, random, pickle
 from PIL import Image
 
-SRC = "/tmp/uddd/datasets"
-OUT = "/downloads/drowning-data/build/uddd"
+ap = argparse.ArgumentParser(description="Rebuild the UDDD manifest and split.")
+ap.add_argument("--source", default=os.environ.get("UDDD_SRC", "/tmp/uddd/datasets"),
+                help="the unzipped UDDD 'datasets' dir, holding images/{train,val} and labels/{train,val}")
+ap.add_argument("--out", default=os.environ.get("UDDD_OUT", "/downloads/drowning-data/build/uddd"),
+                help="output directory for the prepared set and its manifests")
+ap.add_argument("--cache", default=None,
+                help="dHash cache file (default: <out>/dhash16_uddd.pkl)")
+args = ap.parse_args()
+
+SRC = args.source
+OUT = args.out
+os.makedirs(OUT, exist_ok=True)
 NAMES = ["swimming", "struggling", "drowning"]
 GROUP_T = 2
 ADJ = 30          # frame-number neighbourhood treated as the same scene
@@ -39,7 +58,7 @@ print("boxes per image:", collections.Counter(len(r['boxes']) for r in recs))
 print("classes:", collections.Counter(b[0] for r in recs for b in r['boxes']))
 print("original split:", collections.Counter(r['orig'] for r in recs))
 
-cache = "/downloads/drowning-data/build/dhash16_uddd.pkl"
+cache = args.cache or os.path.join(OUT, "dhash16_uddd.pkl")
 Hh = pickle.load(open(cache, "rb")) if os.path.exists(cache) else {}
 if len(Hh) < len(recs):
     Hh = {r["path"]: dhash16(r["path"]) for r in recs}
@@ -137,4 +156,4 @@ json.dump({"dataset": "UDDD (Alzaabi et al., ICIAP 2025) balanced subset, figsha
            "grouping": "the balanced subset is three contiguous recordings, so a grouped split is impossible; the split is contiguous temporal blocks per class with a 60-frame buffer between splits",
            "buffer_frames": 60,
            "structure_note": "class 1 (struggling) is one continuous 1,871-frame take and class 2 (drowning) another; class 0 (swimming) has 84% consecutive frames across two chunks. Only 2 class changes exist along the whole frame order."},
-          open("/downloads/drowning-data/build/uddd_clean_report.json", "w"), indent=1)
+          open(os.path.join(OUT, "uddd_clean_report.json"), "w"), indent=1)

@@ -45,7 +45,7 @@ ByteTrack alone is not enough in a pool: swimmers cross, get occluded by each ot
 
 - **Re-identification.** A new raw ID is attached to a lost canonical swimmer if it appears within a radius derived from the swimmer's last size and speed (`reid_base_radius_factor` 1.45, `reid_swim_speed_diag_sec` 1.15) and within `reid_max_gap_sec` (6 s), with a minimum scale ratio of 0.28 so that a head-only detection after submersion still matches.
 - **Noise rejection.** Tracks shorter than `min_valid_track_sec` (0.5 s) are marked `NOISE` and never alarm, unless they already carried at least three `drown` boxes.
-- **Border exits.** A track that leaves through the frame edge with matching velocity is `EXITED`/`DECK_EXIT`, not submerged — this is what stops people walking along the pool deck from raising alarms.
+- **Border exits.** A track that leaves through the frame edge with matching velocity (at least `border_exit_speed_px_s`, 15 px/s, toward that edge) is `EXITED`/`DECK_EXIT`, not submerged — this is what stops people walking along the pool deck from raising alarms.
 - **Occlusion handling.** A track that vanishes behind another swimmer (`occlusion_iou_thresh` 0.20, `occlusion_dist_factor` 0.85) becomes `OCCLUDED` and is only escalated to submerged if it does not come back within `occlusion_grace_sec` (2.5 s).
 
 ## Stage 3 — Temporal state machine

@@ -8,6 +8,14 @@ import numpy as np
 
 @dataclass
 class SubmersionConfig:
+    """Every threshold the temporal engine uses, in one place.
+
+    The defaults are the values this project ships and the ones `docs/ARCHITECTURE.md`
+    documents. The pipeline builds a config per stream so that ``fps`` and the frame
+    size match the source; everything else keeps its default unless a caller overrides
+    it. Times are seconds, distances are pixels, and the rest are ratios, as named.
+    """
+
     fps: float = 30.0
     frame_width: int = 1280
     frame_height: int = 720
@@ -23,6 +31,10 @@ class SubmersionConfig:
     border_margin_ratio: float = 0.025
     border_box_factor: float = 0.35
     edge_reid_gap_sec: float = 3.00
+    # A track counts as leaving through the frame edge only when it is also moving
+    # at least this fast, in px/s, in the direction of that edge. Without it, a
+    # swimmer who happens to be drawn near the border is marked as an exit.
+    border_exit_speed_px_s: float = 15.0
 
     occlusion_iou_thresh: float = 0.20
     occlusion_dist_factor: float = 0.85
@@ -54,6 +66,15 @@ class SubmersionConfig:
 
 @dataclass
 class SwimmerTrack:
+    """One canonical swimmer and everything the state machine knows about them.
+
+    Raw ByteTrack IDs are merged into a single ``SwimmerTrack`` (their IDs are kept in
+    ``raw_ids``), so the fields here survive a swimmer disappearing behind another one
+    or going under. ``status`` is the state-machine state and drives the HUD and the
+    event catalogue; ``drown_ema``, ``sink_cue`` and ``conf_drop_cue`` are the three
+    cues the transitions are computed from.
+    """
+
     canonical_id: int
     first_frame: int
     first_sec: float
@@ -104,6 +125,7 @@ class SwimmerTrack:
 
 
 def compute_iou(box_a: Tuple[float, float, float, float], box_b: Tuple[float, float, float, float]) -> float:
+    """Intersection over union of two ``(x1, y1, x2, y2)`` boxes, in ``[0, 1]``."""
     ax1, ay1, ax2, ay2 = box_a
     bx1, by1, bx2, by2 = box_b
     ix1, iy1 = max(ax1, bx1), max(ay1, by1)
@@ -118,6 +140,12 @@ def compute_iou(box_a: Tuple[float, float, float, float], box_b: Tuple[float, fl
 
 
 def point_in_polygon(px: float, py: float, polygon: Sequence[Tuple[float, float]]) -> bool:
+    """Ray-casting point-in-polygon test, in the same normalised space as the polygon.
+
+    A polygon with fewer than three points cannot enclose anything, and the default
+    ROI is a rectangle, so a degenerate polygon returns ``True`` (treat the whole
+    frame as water) rather than marking every swimmer as having left the pool.
+    """
     if len(polygon) < 3:
         return True
     inside = False
@@ -140,6 +168,14 @@ def detect_pool_water_roi(
     frame_bgr: np.ndarray,
     fallback_polygon: Optional[List[Tuple[float, float]]] = None,
 ) -> List[Tuple[float, float]]:
+    """Find the water surface by colour and return it as a normalised polygon.
+
+    Segments the pool-blue hue range, keeps the largest contour, and simplifies its
+    convex hull to a handful of points. Falls back to ``fallback_polygon`` (or the
+    default rectangle) whenever the frame is empty, no contour covers at least a
+    quarter of the frame, or the hull is too simple to be a pool. It is a heuristic
+    for one camera geometry, not a calibration: see ``docs/EVALUATION.md``.
+    """
     fallback = fallback_polygon or [(0.03, 0.08), (0.97, 0.08), (0.97, 0.96), (0.03, 0.96)]
     if frame_bgr is None or frame_bgr.size == 0:
         return fallback
@@ -172,6 +208,16 @@ def detect_pool_water_roi(
 
 
 class SubmersionDetector:
+    """Stage 3: canonical swimmer identities and the temporal state machine.
+
+    Feed it one frame of detections at a time with :meth:`step`. It merges fragmented
+    raw tracker IDs into canonical swimmers, rejects noise tracks, classifies a
+    disappearance as an exit, an occlusion or a submersion, runs the warning and
+    critical timers, and returns the per-swimmer state plus any events that fired on
+    that frame. It is pure Python and numpy: no torch, no video, no network, which is
+    why the unit tests can drive it frame by frame.
+    """
+
     def __init__(self, config: Optional[SubmersionConfig] = None):
         self.cfg = config or SubmersionConfig()
         self.tracks: Dict[int, SwimmerTrack] = {}
@@ -251,11 +297,12 @@ class SubmersionDetector:
         margin_x = max(self.cfg.border_margin_ratio * W, self.cfg.border_box_factor * w)
         margin_y = max(self.cfg.border_margin_ratio * H, self.cfg.border_box_factor * h)
 
+        speed = self.cfg.border_exit_speed_px_s
         at_border = (
-            (x1 <= margin_x and trk.vx <= 15.0)
-            or (x2 >= W - margin_x and trk.vx >= -15.0)
-            or (y1 <= margin_y and trk.vy <= 15.0)
-            or (y2 >= H - margin_y and trk.vy >= -15.0)
+            (x1 <= margin_x and trk.vx <= speed)
+            or (x2 >= W - margin_x and trk.vx >= -speed)
+            or (y1 <= margin_y and trk.vy <= speed)
+            or (y2 >= H - margin_y and trk.vy >= -speed)
         )
         if not at_border:
             return False
@@ -552,6 +599,15 @@ class SubmersionDetector:
         return matched_canonicals, new_events
 
     def step(self, frame_idx: int, detections: List[dict], timestamp_sec: float) -> Tuple[List[dict], List[dict]]:
+        """Advance the state machine by one frame.
+
+        ``detections`` are the boxes for this frame, each with ``track_id``,
+        ``class_id``, ``confidence`` and ``x1, y1, x2, y2`` (see
+        ``RealtimeDrowningPipeline._extract_detections``). Returns ``(states, events)``:
+        one state dict per live swimmer for the HUD and the report, and the events that
+        fired on this frame only, each with its type, timestamp, swimmer id and the
+        evidence behind it.
+        """
         now_sec = float(timestamp_sec)
         matched_canonicals, new_events = self._step_detections(frame_idx, detections, now_sec)
         frame_states: List[dict] = []
@@ -711,6 +767,15 @@ class SubmersionDetector:
         return frame_states, new_events
 
     def build_summary(self) -> dict:
+        """Per-swimmer summary of the whole run, as it appears in the JSON report.
+
+        Counts the raw tracker IDs that were merged, the canonical swimmers kept and
+        the noise tracks rejected, then one record per swimmer: how long they were
+        visible, their peak and final ``drown_ema``, their episodes, and their final
+        status. ``peak_drown_ema`` is the maximum the swimmer ever reached and
+        ``final_drown_ema`` the value at the end, so a swimmer whose score spiked and
+        decayed is not reported as never having risen.
+        """
         valid = [t for t in self.tracks.values() if t.status != "NOISE"]
         return {
             "raw_bytetrack_ids": len(self.raw_to_canonical),

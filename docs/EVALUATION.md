@@ -8,6 +8,8 @@ How good is this project, measured rather than asserted. Every number below is t
 | --- | --- | --- |
 | Detector quality | `results/training_results.csv`, checkpoint `train_metrics` | Ultralytics validation after each training epoch on the project's own validation split |
 | Per-class behaviour | `results/figures/confusion_matrix.png`, `confusion_matrix_normalized.png` | Validation pass at 640 px, conf 0.25 |
+| F1 against the confidence threshold | `results/figures/BoxF1_curve.png` | Validation pass, F1 swept over conf 0 to 1, per class and for all classes |
+| What the errors look like | `results/figures/val_batch0_labels.jpg`, `val_batch0_pred.jpg` | One validation batch, ground truth beside predictions, from the training run |
 | Speed | `results/realtime_report_test_pool.json`, `results/realtime_telemetry_test_pool.csv` | 524-frame clip, end-to-end (detection + tracking + temporal engine + HUD), single Tesla T4 |
 | Size | checkpoint file and tensor inventory | 5,407,685 bytes on disk; 2,561,683 parameters |
 | Tracking stability | `submersion_summary` inside the run report | Raw ByteTrack IDs vs canonical swimmers over the clip |
@@ -45,7 +47,21 @@ Derived:
 
 These counts belong to the 10-epoch, 320 px baseline described above, validated at 640 px; they are not the result of a longer training schedule.
 
+The F1-versus-confidence curve (`results/figures/BoxF1_curve.png`) puts a number on the
+operating point. Its own legend records the best all-class F1 as **0.28, reached at
+confidence 0.204**; the curve is flat from 0 to about 0.3 and collapses above 0.8, and
+`drown` alone never gets above about 0.22. The pipeline serves at `conf = 0.18`, which is
+just below that peak: consistent with the design choice below, but not evidence for it,
+because the matrix here was taken at 0.25 and the curve is a different sweep.
+
 Two things follow. First, the detector is weak at this operating point: about seven in eight boxes it calls `drown` are wrong, and it misses more than half of the true drown boxes. Second, the largest error cell is true swim called `drown` (5,398 boxes), with background called `drown` next (4,703 boxes). The operating point matters here: this table comes from a validation pass at `conf = 0.25`, while the pipeline runs the detector at `conf = 0.18`. These counts say nothing about what the 0.18 threshold costs or buys; that would need the same validation pass run at both thresholds, which has not been done.
+
+The batch images show the same thing without arithmetic: in `val_batch0_pred.jpg` the
+boxes the model draws are small, low-confidence `drown` boxes (0.3 to 0.5) sitting on lane
+fittings, the pool edge and reflections, while most tiles carry no box at all. That is the
+background-called-`drown` column of the matrix, and it is the load the temporal layer is
+asked to filter. `val_batch0_labels.jpg` is the same batch with the ground truth for
+comparison.
 
 The trade itself is deliberate: a missed swimmer is unrecoverable, while a false box can in principle be filtered by the temporal layer, which requires a swimmer to *stay* classified as drowning, or to *stay* submerged, before anything escalates. Whether that filtering actually removes this false-box load is design intent, not a measurement: no alarm of any severity fired on the benchmark clip, so the layer's benefit here has not been shown. What the matrix does establish is that the detector alone is not usable.
 

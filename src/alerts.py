@@ -253,6 +253,7 @@ class TelegramAlerter:
 
     @property
     def enabled(self) -> bool:
+        """True when a message could actually be sent (token and chat id both set)."""
         return self.config.enabled
 
     # ------------------------------------------------------------- public API
@@ -322,6 +323,7 @@ class TelegramAlerter:
         self._stop.set()
 
     def stats(self) -> Dict[str, int]:
+        """Queue depth and running counts, for a log line or the CLI."""
         return {
             "queued": self._queue.qsize(),
             "sent": self._sent_count,
@@ -483,6 +485,7 @@ def test_alert_text() -> str:
 
 
 def main(argv: Optional[Iterable[str]] = None) -> int:
+    """CLI: print the resolved settings, or send one real test alert."""
     ap = argparse.ArgumentParser(description="Telegram alerting for the drowning-detection pipeline")
     ap.add_argument("--show-config", action="store_true", help="print resolved settings (token redacted)")
     ap.add_argument("--test", action="store_true", help="send one real test alert and print the API reply")

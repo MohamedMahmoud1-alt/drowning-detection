@@ -131,6 +131,12 @@ def _load_mean_std(model_path: str) -> Tuple[Tuple[float, ...], Tuple[float, ...
 # --------------------------------------------------------------------------- #
 @dataclass
 class VideoMAEConfig:
+    """Settings for Stage 4: the clip buffer, the inference cadence and the fusion weights.
+
+    The clip geometry is overridden by whatever the checkpoint's own config says, so a
+    model trained elsewhere still gets the frames it expects.
+    """
+
     model_path: str                                  # local dir from train_videomae() or HF hub id
     device: Optional[Union[int, str]] = None
     use_half: Optional[bool] = None                  # None -> fp16 autocast on CUDA only
@@ -249,6 +255,7 @@ class VideoMAEThreatAnalyzer:
             self._results.clear()
 
     def stop(self) -> None:
+        """Stop the background worker, waiting up to 3 s for the current batch to finish."""
         if self._thread is not None and self._thread.is_alive():
             self._stop_evt.set()
             self._wake.set()
@@ -278,6 +285,11 @@ class VideoMAEThreatAnalyzer:
     # buffering / scheduling
     # ------------------------------------------------------------------ #
     def update(self, frame_bgr: np.ndarray, states: List[dict], ts_sec: float) -> None:
+        """Offer one frame to every visible swimmer's clip buffer, and score the clips that are due.
+
+        Runs inline on offline streams and on the worker thread on live ones. Swimmers
+        that have not been seen for ``track_ttl_sec`` are dropped with their buffers.
+        """
         cfg = self.cfg
         submitted = False
         for st in states:
@@ -362,6 +374,7 @@ class VideoMAEThreatAnalyzer:
 
     # ------------------------------------------------------------------ #
     def get_scores(self, ts_sec: Optional[float] = None) -> Dict[int, dict]:
+        """Latest P(threat) per canonical swimmer, optionally dropping results older than the TTL."""
         with self._lock:
             out = {c: dict(r) for c, r in self._results.items()}
         if ts_sec is not None:
@@ -373,6 +386,7 @@ class VideoMAEThreatAnalyzer:
 # 2) TRAINING
 # --------------------------------------------------------------------------- #
 def list_videos(root: Path) -> List[Tuple[Path, str]]:
+    """Every video under ``root/<class>/`` as ``(path, class_name)``, sorted."""
     items = []
     for cls_dir in sorted(p for p in root.iterdir() if p.is_dir()):
         for f in sorted(cls_dir.rglob("*")):
@@ -505,6 +519,8 @@ def compute_boxes(items: List[Tuple[Path, str]], cropper: YoloPersonCropper, cac
 
 
 class ClipDataset(torch.utils.data.Dataset):
+    """Clips on demand: one item is a sampled, cropped clip and its class index."""
+
     def __init__(self, items, class_to_id, num_frames, size, train, boxes, crop_pad, mean, std):
         self.items, self.class_to_id = items, class_to_id
         self.num_frames, self.size, self.train = num_frames, size, train

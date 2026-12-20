@@ -22,8 +22,8 @@ All figures below are measured from artifacts produced by the project itself, on
 | What | Value | Source artifact |
 | --- | --- | --- |
 | Detector | YOLO26n, 2 classes, 2,561,683 parameters, 5.4 MB checkpoint | `results/model_summary.json` |
-| Validation, best epoch (5/10) | P 0.400 · R 0.477 · mAP@50 0.349 · mAP@50-95 0.160 | `results/training_results.csv` |
-| Validation, final epoch (10/10) | P 0.408 · R 0.501 · mAP@50 0.348 · mAP@50-95 0.156 | `results/training_results.csv` |
+| Validation (the project's own split), best epoch 5/10 | P 0.400 · R 0.477 · mAP@50 0.349 · mAP@50-95 0.160 | `results/training_results.csv` |
+| Validation (the same split), final epoch 10/10 | P 0.408 · R 0.501 · mAP@50 0.348 · mAP@50-95 0.156 | `results/training_results.csv` |
 | Throughput, 524-frame pool clip | 19.7 ms mean / 20.9 ms p95 per frame · 53.2 FPS (single T4, model input 640 px, source 1280×720) | `results/realtime_report_test_pool.json` |
 | Tracking on the same clip | 76 raw ByteTrack IDs → 37 canonical swimmers · 8 noise tracks rejected | `results/realtime_report_test_pool.json` |
 | Events on the same clip | 11 submersion starts · 29 boundary exits · 14 recoveries · **0 warnings, 0 critical alarms** | `results/realtime_report_test_pool.json` |
@@ -80,6 +80,27 @@ The full design, thresholds and event catalogue are in [`docs/ARCHITECTURE.md`](
 
 ---
 
+## Documentation
+
+The README is the front door. Each document below owns one question, and every one of
+them says what it measured and what it did not.
+
+| Question | Document |
+| --- | --- |
+| How does it work, and what are the thresholds? | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) |
+| How good is the detector, and where does it fail? | [`docs/EVALUATION.md`](docs/EVALUATION.md) |
+| Where do the data and the weights come from? | [`docs/DATA.md`](docs/DATA.md) |
+| What did the derived-event work find? | [`docs/EVENT_ANNOTATION.md`](docs/EVENT_ANNOTATION.md) |
+| What did the external-dataset experiments show? | [`docs/EXPERIMENTS.md`](docs/EXPERIMENTS.md), and the reports in [`experiments/external-datasets-2026-12/`](experiments/external-datasets-2026-12/README.md) |
+| How do I retrain it somewhere else? | [`docs/TRAINING-HANDOFF.md`](docs/TRAINING-HANDOFF.md) |
+| What should be done next, and in what order? | [`docs/IMPROVEMENTS.md`](docs/IMPROVEMENTS.md) |
+| What is the honest overall picture? | [`docs/PROJECT-REPORT.md`](docs/PROJECT-REPORT.md) |
+| What was audited, and what was fixed? | [`docs/PROJECT-REVIEW.md`](docs/PROJECT-REVIEW.md) |
+| What does the alert chain do, and what is untested? | [`docs/n8n-review.md`](docs/n8n-review.md), and [`integrations/n8n/README.md`](integrations/n8n/README.md) |
+| How do I set up a machine and run the tests? | [`CONTRIBUTING.md`](CONTRIBUTING.md) |
+
+---
+
 ## Repository layout
 
 ```
@@ -103,8 +124,10 @@ The full design, thresholds and event catalogue are in [`docs/ARCHITECTURE.md`](
 ├── experiments/
 │   └── external-datasets-2026-12/   Building the external datasets, the leak-free splits and
 │                                 the training handoff. Reports and data.yaml files included.
+├── scripts/
+│   └── sync_site_assets.py      Copies results/figures into site/assets and checks they match
 ├── notebooks/
-│   └── computer-vision.ipynb     Colab that builds, runs and benchmarks the pipeline
+│   └── computer-vision.ipynb     Kaggle/Colab run that imports src/ and benchmarks it
 ├── weights/
 │   └── best.pt                   Trained YOLO26n checkpoint, 5.4 MB, swim/drown head
 ├── results/
@@ -125,12 +148,14 @@ The full design, thresholds and event catalogue are in [`docs/ARCHITECTURE.md`](
 │   ├── EXPERIMENTS.md            The external-dataset experiments, with counts and caveats
 │   ├── TRAINING-HANDOFF.md       How to reproduce the training runs elsewhere
 │   ├── PROJECT-REVIEW.md         Strengths, weaknesses and what is still open
-│   └── PROJECT-REPORT.md         What is measured, what is not, and what to do next
+│   ├── PROJECT-REPORT.md         What is measured, what is not, and what to do next
+│   └── n8n-review.md             The alert chain: what is proven, assumed and untested
 ├── site/
 │   ├── index.html                Project page: results, figures, demo clip
 │   └── assets/                   Demo clip, frames and the figures the page shows
 ├── .env.example                  Variable names for the optional Telegram alerts and n8n webhook
-└── requirements.txt
+├── requirements.txt
+└── CONTRIBUTING.md               Setup, the test commands, and the conventions
 ```
 
 ## Quick start
@@ -147,6 +172,14 @@ Both test suites need no GPU, no weights and no video. From the repository root:
 ```bash
 python -m pytest tests integrations/n8n/tests
 ```
+
+On a clean clone that collects **155 tests** (128 in `integrations/n8n/tests`, 27 in
+`tests/`) and all of them pass. Two of the modules, 13 tests between them, import OpenCV
+and skip without it, so a machine with only numpy and PyYAML collects 14 of the 27. Five
+of the 27 are not about the pipeline at all: they check that the repository agrees with
+itself (the site's figures match `results/figures/`, no figure is orphaned, every document
+is linked, every relative link resolves, every environment variable is documented).
+[`CONTRIBUTING.md`](CONTRIBUTING.md) has the per-script commands and the conventions.
 
 Phone alerts are optional and off by default. To have critical events reach a phone through Telegram, set these before running (see [Telegram alerts](#telegram-alerts)):
 
@@ -263,4 +296,23 @@ Per-member roles are not recorded in this repository.
 
 ## License
 
-No license file is included yet. The code depends on Ultralytics YOLO, which is AGPL-3.0; any redistribution should account for that.
+**There is no `LICENSE` file in this repository.** Until the five authors add one, the
+default is all rights reserved, which is not what publishing the code as a portfolio piece
+wants. Choosing a licence is their decision, and nothing here should be read as granting
+one. Three facts the decision has to account for, all documented in the repository:
+
+- **The code depends on Ultralytics YOLO, which is AGPL-3.0**, and `weights/best.pt` is a
+  fine-tune of a YOLO26n checkpoint. Redistributing the weights, or serving a modified
+  version over a network, carries obligations under that licence.
+- **The training footage is third-party material of unknown licence.** The 91 clips and
+  their labels are the label set of the public `Z5cc/drowning-detection` repository, which
+  ships no licence and rebuilds its clips from 82 YouTube videos
+  ([`reports/z5cc-labels.md`](experiments/external-datasets-2026-12/reports/z5cc-labels.md)).
+  The dataset itself is not redistributed here.
+- **`site/assets/demo_clip.mp4` is a clip cut from that footage and is served publicly**
+  by the project page; `frame_01..03.jpg` come from the same source. Whether they may stay
+  is part of the same decision.
+
+The external datasets used under `experiments/` carry their own terms, tabulated in
+[`experiments/external-datasets-2026-12/README.md`](experiments/external-datasets-2026-12/README.md#license-and-provenance):
+`uddd` declares no licence, `deeprescue` is CC0 and `meepsn` is CC BY 4.0.

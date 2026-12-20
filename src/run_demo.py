@@ -62,6 +62,7 @@ def parse_roi(text: str) -> List[tuple]:
 
 
 def main() -> int:
+    """Run the pipeline over one source and write the annotated video and the JSON report."""
     ap = argparse.ArgumentParser(description="Real-time drowning and submersion detection")
     ap.add_argument("--weights", required=True, help="YOLO checkpoint with classes {0: swim, 1: drown}")
     ap.add_argument("--source", required=True, help="video file, camera index, or rtsp/http URL")

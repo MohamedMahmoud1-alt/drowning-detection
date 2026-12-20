@@ -1,9 +1,29 @@
-import json, os, re, collections, random, pickle
+"""Rebuild the deeprescue/meepsn/merged manifests and splits from the raw downloads.
+
+This is the audit build: it recomputes the near-duplicate grouping from scratch and
+writes `build_summary.json`. `materialize.py` is the cheap deterministic path that
+reproduces the committed manifests without re-deriving them, and is what the training
+run uses. Run this only when the manifests themselves need regenerating.
+
+    python build_datasets.py --deeprescue /kaggle/input/deeprescue/train \
+        --meepsn "/kaggle/input/meepsn/INO-YOLO Dataset.yolo26" --build ./build
+"""
+import argparse, json, os, re, collections, random, pickle
 from PIL import Image
 
-DR_SRC = "/downloads/drowning-data/deeprescue/train"
-MP_SRC = "/downloads/drowning-data/meepsn/INO-YOLO Dataset.yolo26"
-BUILD = "/downloads/drowning-data/build"
+ap = argparse.ArgumentParser(description="Rebuild the external-dataset manifests and splits.")
+ap.add_argument("--deeprescue", default=os.environ.get("DEEPRESCUE_SRC", "/downloads/drowning-data/deeprescue/train"),
+                help="the unzipped deeprescue 'train' dir, holding _annotations.coco.json")
+ap.add_argument("--meepsn", default=os.environ.get("MEEPSN_SRC", "/downloads/drowning-data/meepsn/INO-YOLO Dataset.yolo26"),
+                help="the unzipped meepsn 'INO-YOLO Dataset.yolo26' dir")
+ap.add_argument("--build", default=os.environ.get("BUILD_DIR", "/downloads/drowning-data/build"),
+                help="output directory for the manifests, the sets and build_summary.json")
+args = ap.parse_args()
+
+DR_SRC = args.deeprescue
+MP_SRC = args.meepsn
+BUILD = args.build
+os.makedirs(BUILD, exist_ok=True)
 NAMES3 = ["drowning", "swimming", "out_of_water"]
 
 def fname_key(fn, ds):
