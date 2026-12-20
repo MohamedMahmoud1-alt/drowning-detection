@@ -124,10 +124,20 @@ decrypt them and every credential has to be re-entered.
 ./up.sh
 ```
 
-It starts n8n and Postgres, waits for health, imports the workflow over the REST
-API, activates it, and prints the endpoints and the credentials still to attach.
-Re-running it is safe: the import updates the workflow in place instead of
-creating a second one.
+It checks that the five required values are set (and names the ones that are
+not), checks that the port is free, starts n8n and Postgres, waits for health,
+imports the workflow over the REST API, activates it, and prints the endpoints
+and the credentials still to attach.
+
+Re-running it is safe: an instance that is already up is left alone, and the
+import updates the workflow in place instead of creating a second one. If the
+port is taken by something else it says so and suggests `N8N_PORT=5679` rather
+than starting a second n8n on a busy port.
+
+On the npx path the first run downloads n8n, which takes minutes, so it waits up
+to 600 s (120 s on the docker path) and prints the container or process log if it
+gives up. `N8N_WAIT_SEC` overrides the wait, `N8N_URL` points everything at a
+hostname instead of localhost.
 
 The first run does nothing but create `.env` from the template and tell you what
 to fill in. That is deliberate: starting with empty chat ids produces a workflow

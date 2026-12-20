@@ -85,6 +85,17 @@ function publicSettings(settings = {}) {
   return Object.fromEntries(Object.entries(settings).filter(([k]) => allowed.includes(k)));
 }
 
+/** Only the node keys every n8n version accepts, for the retry after a 400. */
+function minimalNodes(nodes) {
+  return nodes.map((n) => ({
+    parameters: n.parameters || {},
+    name: n.name,
+    type: n.type,
+    typeVersion: n.typeVersion,
+    position: n.position,
+  }));
+}
+
 function summarise(nodes) {
   const counts = new Map();
   for (const node of nodes) {
@@ -134,12 +145,20 @@ async function main() {
 
   // --- find an existing workflow with this name, so a re-run updates it -------
   let existing = null;
-  if (useInternal) {
-    const list = await api('/rest/workflows', { useInternal: true });
-    existing = (list.data || []).find((w) => w.name === workflow.name) || null;
-  } else {
-    const list = await api('/api/v1/workflows?limit=250');
-    existing = (list.data || []).find((w) => w.name === workflow.name) || null;
+  try {
+    if (useInternal) {
+      const list = await api('/rest/workflows', { useInternal: true });
+      existing = (list.data || []).find((w) => w.name === workflow.name) || null;
+    } else {
+      const list = await api('/api/v1/workflows?limit=250');
+      existing = (list.data || []).find((w) => w.name === workflow.name) || null;
+    }
+  } catch (error) {
+    if (error.status === 401 || error.status === 403) {
+      fail(`n8n rejected the API key (HTTP ${error.status})`,
+        'create a new key in Settings -> n8n API and update N8N_API_KEY, or clear N8N_API_KEY and set N8N_EMAIL / N8N_PASSWORD');
+    }
+    throw error;
   }
 
   const payload = {
@@ -156,32 +175,43 @@ async function main() {
   }
 
   // --- create or update ------------------------------------------------------
+  async function write(body, attemptLabel) {
+    if (existing) {
+      if (useInternal) {
+        await api(`/rest/workflows/${existing.id}`, { method: 'PATCH', useInternal: true,
+          body: { ...body, versionId: existing.versionId } });
+      } else {
+        await api(`/api/v1/workflows/${existing.id}`, { method: 'PUT', body });
+      }
+      return existing.id;
+    }
+    const created = useInternal
+      ? await api('/rest/workflows', { method: 'POST', useInternal: true, body: { ...body, active: false } })
+      : await api('/api/v1/workflows', { method: 'POST', body });
+    return (created.data || created).id;
+  }
+
   let id;
   try {
-    if (existing) {
-      id = existing.id;
-      if (useInternal) {
-        await api(`/rest/workflows/${id}`, { method: 'PATCH', useInternal: true,
-          body: { ...payload, versionId: existing.versionId } });
-      } else {
-        await api(`/api/v1/workflows/${id}`, { method: 'PUT', body: payload });
-      }
-      log(`\nupdated:  workflow ${id}`);
-    } else {
-      const created = useInternal
-        ? await api('/rest/workflows', { method: 'POST', useInternal: true,
-            body: { ...payload, active: false } })
-        : await api('/api/v1/workflows', { method: 'POST', body: payload });
-      id = (created.data || created).id;
-      log(`\ncreated:  workflow ${id}`);
-    }
+    id = await write(payload, 'full');
+    log(`\n${existing ? 'updated:' : 'created:'}  workflow ${id}`);
   } catch (error) {
     if (error.status === 400) {
-      console.error('\n  the API rejected the workflow body:');
-      console.error('  ' + JSON.stringify(error.data, null, 2).split('\n').join('\n  '));
-      fail('import failed', 'import the JSON by hand instead: n8n -> Workflows -> Import from File');
+      // One retry with only the node keys every version accepts.
+      try {
+        id = await write({ ...payload, nodes: minimalNodes(payload.nodes) }, 'minimal');
+        log(`\n${existing ? 'updated:' : 'created:'}  workflow ${id} (after stripping node extras the API did not accept)`);
+      } catch (retryError) {
+        console.error('\n  the API rejected the workflow body, twice:');
+        console.error('  ' + JSON.stringify(retryError.data || retryError.message, null, 2).split('\n').join('\n  '));
+        fail('import failed', 'import the JSON by hand instead: n8n -> Workflows -> Import from File');
+      }
+    } else if (error.status === 401 || error.status === 403) {
+      fail(`n8n rejected the API key (HTTP ${error.status})`,
+        'create a new key in Settings -> n8n API and update N8N_API_KEY');
+    } else {
+      fail(error.message);
     }
-    fail(error.message);
   }
 
   // --- activate, so the webhook and the Telegram trigger are live -------------
