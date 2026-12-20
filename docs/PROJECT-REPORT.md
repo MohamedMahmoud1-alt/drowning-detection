@@ -1,0 +1,185 @@
+# Project report
+
+What this project is, what it has actually measured, and what it has not.
+
+Written on 20 December 2026 against `main` at `a2ae271`, by reading the artifacts in the repository rather than the README. Every number below names the file it comes from. Where two documents in the repository disagree, both are named and the disagreement is left standing rather than resolved in the project's favour.
+
+Companion documents, each with a narrower job: `docs/PROJECT-REVIEW.md` (an independent audit with the fixes it made), `docs/n8n-review.md` (the alert chain), `docs/EVALUATION.md` and `docs/EXPERIMENTS.md` (the project's own measurements), `experiments/external-datasets-2026-12/` (the external-dataset work). This page is the one that says which of those numbers can be trusted, and for what.
+
+## 1. What the project is and what it does today
+
+It is a computer-vision pipeline that watches pool footage and keeps a per-swimmer account of what is happening: who is in the water, whether one of them has gone under, for how long, and whether the detector's opinion of them is getting worse. It is a graduation project, and a research prototype. It is not a safety product and nothing in it has been validated as one.
+
+What actually runs, from `src/`:
+
+- **Detection.** A YOLO26n checkpoint with two classes, `swim` and `drown`, at confidence 0.18, IoU 0.50, image size 640, frames resized to at most 1280 px wide. The low confidence is deliberate: the design assumes a missed swimmer is worse than a false box (`docs/ARCHITECTURE.md`, Stage 1).
+- **Tracking.** ByteTrack with a pool-tuned config: a 120-frame buffer so a submerged swimmer keeps an ID, relaxed association thresholds, and a 0.42 new-track threshold. On top of it, a canonical-ID layer merges fragmented raw tracks (re-identification within a size-and-speed derived radius, 6 s maximum gap, scale ratio 0.28 so a head-only detection after submersion still matches), rejects tracks shorter than 0.5 s as noise, and marks tracks that leave through the frame edge as exits rather than drownings (`src/submersion_detector.py`, `configs/pool_bytetrack.yaml`).
+- **A temporal state machine per swimmer.** An exponential moving average of the `drown` probability (alpha 0.30), a sink cue built from box shrinkage and downward velocity, and a confidence-drop cue. A swimmer who disappears inside the water polygon goes `SUBMERGED_NORMAL`, then `SUBMERGED_WARNING` at 5 s and `SUBMERGED_CRITICAL` at 10 s, with shorter clocks (2 s / 4.5 s) for swimmers already flagged high-risk. A swimmer who stays visible while the model keeps saying `drown` gets a separate surface-distress timer at 2.5 s and 5 s. Every transition emits a timestamped event with the swimmer ID and the evidence behind it.
+- **Outputs.** An annotated video and a JSON run report with per-frame telemetry, every event and a per-swimmer summary (`src/run_demo.py`), plus an event stream that can be handed to callbacks.
+- **Optional alerting.** `src/alerts.py` turns warning and critical events into Telegram messages through a bounded queue and a background thread, so the video loop never waits on the network. `src/incident_emitter.py` posts incidents to an n8n workflow with a signed ACK token, and `integrations/n8n/` holds the workflow JSON, an ACK service, a deploy kit and a simulation harness.
+- **Optional Stage 4.** `src/drowning_analysis.py` implements a VideoMAE clip classifier per swimmer, fused into the risk score by noisy-OR. The code exists and the pipeline runs without it; **no trained behaviour checkpoint exists in the repository or anywhere else**, so this layer has never produced a real score.
+
+What it does not do today: it does not make a validated judgement about drowning. On the project's own benchmark clip no alarm of any severity fired (`results/realtime_report_test_pool.json`). It has no appearance-based re-identification, no multi-camera calibration, and no measurement of what it costs to run on anything but one GPU.
+
+## 2. What is measured
+
+Everything in this section comes from a file in the repository. The "read against" column says what a number should be compared with; a number without a baseline is not a result.
+
+### 2.1 The project's own pipeline
+
+Source: `results/training_results.csv`, `results/model_summary.json`, `results/realtime_report_test_pool.json`, `docs/EVALUATION.md`.
+
+| Measurement | Value | Split / what it was measured on | Confidence basis | Read against |
+| --- | --- | --- | --- | --- |
+| Detector, best epoch (5 of 10) | P 0.400 · R 0.477 · mAP@50 0.349 · mAP@50-95 0.160 | The project's own validation split; Ultralytics validation after each epoch | One training run, one seed, no repeat | The final-epoch row (0.408 / 0.501 / 0.348), which is not better in any way that matters |
+| Detector, final epoch (10) | P 0.408 · R 0.501 · mAP@50 0.348 · mAP@50-95 0.156 | Same | Same | Epoch 5; the curve is flat, so 10 epochs is a schedule that ran out, not a model that converged |
+| `drown` class, per class | Precision 12.9 % · recall 43.9 % | Validation pass at 640 px, conf 0.25, from the confusion matrix in `docs/EVALUATION.md` | One validation pass; the arithmetic was re-derived from the published cell counts | Random guessing at the class prior (3.1 : 1 against `drown`) would give roughly 24 % precision; 12.9 % is worse than that |
+| `swim` class, per class | Precision 39.7 % · recall 24.0 % | Same pass | Same | The same matrix: the largest single error is true `swim` called `drown`, 5,398 boxes |
+| Speed | 19.69 ms mean · 20.94 ms p95 · 53.2 FPS | 524-frame 1280×720 clip, end to end, single Tesla T4, model input 640 px | One clip, one GPU; 2 of 524 frames over the 33.3 ms budget | The 30 FPS budget. It excludes video decode, and says nothing about a busy pool |
+| Tracking stability | 76 raw ByteTrack IDs → 37 canonical swimmers, 8 noise tracks rejected | The same 524-frame clip | One clip | A 1:1 ratio; the 2:1 gap is the whole justification for the canonical-ID layer |
+| Events on the benchmark clip | 54 events: 11 `SUBMERSION_START`, 29 `BOUNDARY_EXIT`, 14 `SURFACED_RECOVERY`, **0 warnings, 0 critical alarms** | The same clip | One clip, the only one reported | The alarm path. It was never exercised |
+| Closest approach to an alarm | Longest submersion 4.2 s against a 5.0 s threshold; highest `drown_ema` 0.314 against 0.35; 89 of 6,563 swimmer-frames said `drown` (1.4 %); 9 of 37 swimmers ever got a `drown` detection | The same clip | One clip | The margin. The system ran roughly 0.8 s and 0.04 of probability away from its first warning |
+| Alarm-level precision and recall | **Not measured** | No labelled event ground truth, no held-out footage | Not applicable | Anything. This is the largest hole in the project |
+
+### 2.2 The experiment arms, on the project's own data
+
+Source: `docs/EXPERIMENTS.md`. All of these are clip-level classifications, not decisions the deployed pipeline would make.
+
+| Arm | Best honest result | Split | Confidence basis | Read against |
+| --- | --- | --- | --- | --- |
+| Appearance model (VideoMAE, RGB clips) | Accuracy 0.765, `drown` recall 0.939, precision 0.568, F2 0.830 | 320 drown / 414 swim clips, split by source video | One run, best epoch 5 of 10 | The 0.704 majority baseline, which it barely beats. Shuffling frames made it *better* (0.815), so it reads appearance, not motion |
+| Motion model (frame differences, 3 lags) | Accuracy 0.7333, recall 0.8679, precision 0.6133 on the video-disjoint split; 29 of 82 non-drowning clips labelled drowning (35.4 %) | 53 drown / 82 swim val clips, video-disjoint | Three runs (two seeds on one split, one on a second); McNemar 16 / 3, p 0.0044 for the frame-order effect | The 0.6074 majority baseline on that split. The order effect is real and replicated; the model is still unusable, because a 35 % false-alarm rate is not something an alarm layer survives |
+| MIL with attention pooling (frozen `r3d_18`) | Accuracy 0.7037, precision 0.5057, recall 0.898, F2 0.7774 | 162 val clips (49 drown / 113 swim), video-grouped | One run; McNemar 29 / 11, p 0.0064 for frame order | The 0.6975 majority baseline: 0.006 above it, with 43 of 113 swim clips called drowning. Attention entropy 0.999 against 1.099 for uniform, so the model spreads weight instead of localising the event, which is the question the arm existed to answer |
+| Pose (YOLO26n-pose + GRU) | Accuracy 0.463 | 732 clips, same split | One run; McNemar p 0.743 for frame order | The 0.704 majority baseline. Far below a constant predictor; mean keypoint confidence 0.1755 on 224 px turbid crops explains it |
+| Tracker features + logistic regression / random forest | Accuracy 0.650 / 0.687, precision 0.457 / 0.488, recall 0.878 / 0.837 | 163 val windows (49 drown / 114 swim) | One run each | The 0.704 majority baseline: both are below it and drown-biased |
+| Box dynamics and change points (self-supervised) | Multivariate AUC 0.735 with simple aggregates, 0.629 change-point only, 5-fold CV grouped by video | 734 clips, 60 label permutations | Permutation p 0.016; per-feature 95 % CIs clustered by source video reach down to 0.53 | Chance (0.5). Change-point *position* does not separate the classes at all (means 0.480 against 0.479); what separates is dispersion, not timing |
+
+### 2.3 Derived-event work
+
+Source: `docs/EVENT_ANNOTATION.md`, `results/derived_event_summary.json`, `results/derived_event_visual_audit.json`.
+
+| Measurement | Value | Split / basis | Read against |
+| --- | --- | --- | --- |
+| Cue-derived intervals | 320, of which 82 fired the `disappearance` cue ("strong"); 48 of 62 videos have at least one | Whole corpus, video-grouped (41 train / 8 val / 10 test videos) | A human. The visual audit is the verdict |
+| Would reach the 5 s / 10 s timers | 68 (21.2 %) and 41 (12.8 %) of 320; restricted to intervals that end inside their clip, 29 of 266 (10.9 %) and 9 of 266 (3.4 %) | Same | The timers, which only fire on long intervals. Four in five derived intervals are too short for the pipeline to say anything about them |
+| Visual audit | 32 events sampled across 8 strata: **1 yes, 24 no, 7 unclear** | One reader, no second annotator; 224 px crops | "Does this interval correspond to a swimmer actually going under?" The answer was no in three quarters of the cases, and 9 of the 15 strong events were detector dropout on a swimmer still at the surface |
+| `drown`-class intervals (a different artifact) | 70 intervals, median 10.15 s, 56 (80 %) at least 5 s, 43 (61.4 %) at least 10 s | Whole corpus | This is the class labels with a time axis. It inherits the labels wholesale and is not independent evidence of anything |
+
+### 2.4 External datasets, in-domain
+
+Source: `experiments/external-datasets-2026-12/results-gpu.md`. Each set trained and evaluated on its own audited split, at conf 0.25, one Kaggle Tesla T4, 40 epochs, imgsz 512, seed 0.
+
+| Set | Test images | Overall mAP@50 | mAP@50-95 | `drowning` mAP@50 | Read against |
+| --- | --- | --- | --- | --- | --- |
+| deeprescue | 1,676 | 0.357 | 0.168 | 0.519 | The other sets below, and nothing else. Not comparable to the project's own detector: different footage, different label semantics |
+| meepsn | 428 | 0.534 | 0.248 | 0.532 | Same |
+| merged | 2,104 | 0.360 | 0.168 | 0.524 | Same; this is the ablation that shows mixing above-water and underwater footage does not help |
+| uddd (primary) | 673 | 0.766 | 0.562 | 0.535 | The published split of this set scores higher (about 97 % mAP@50) because it cuts inside three contiguous takes; this split is contiguous temporal blocks with a 60-frame buffer |
+
+Confidence basis for all four: one seed, one GPU, one session; small test sets where the class is small (16 `out_of_water` boxes in deeprescue and merged, 221 `struggling`, 428 meepsn images). `out_of_water` is 0.000 everywhere and is not a result.
+
+The `struggling` class reaches mAP@50 1.000 on UDDD. That is an artefact of the data, not a capability: the balanced subset is three contiguous recordings, struggling is one continuous 1,871-frame take with a distinctive posture, and the test blocks are the same take, the same swimmer and the same camera as the training blocks. It means "these frames are separable from swimming frames of the same recordings". It does not mean struggling is detected in a new pool.
+
+### 2.5 The capacity-matched control, and the transfer test
+
+Source: `experiments/external-datasets-2026-12/results-gpu.md`, sections 3 and 4.
+
+| Measurement | Value | Basis | Read against |
+| --- | --- | --- | --- |
+| Fine-tune from COCO, `yolo26n` (the control) | overall mAP@50 0.766, `drowning` 0.535 | UDDD test split, one seed | The rows below |
+| Fine-tune from COCO, `yolov8s` (capacity control) | overall 0.757, `drowning` 0.545 | Same split, same config, one seed | The row above: +0.010 on `drowning` for twice the parameters, which is noise-sized |
+| Fine-tune from the `yolo8s` drowning checkpoint | overall 0.928, `drowning` 0.812, recall 0.815, precision 1.000 | Same split, head reinitialised to UDDD's three classes, one seed | The capacity control: **+0.267 `drowning` mAP@50, +0.237 `swimming`, +0.171 overall**, with `struggling` flat at +0.011 because no foreign checkpoint carries that class |
+| Transfer, full frames | Overall mAP@50 **0.006** on the project's own 6,699-image validation split; 10,457 of 10,608 `swim` boxes and 3,323 of 3,399 `drown` boxes predicted as background; 4 `drown` boxes predicted in the whole split | UDDD model, zero-shot, classes mapped by name | Chance-ish. This is the number that matters for deployment |
+| Transfer, crop to crop | UDDD rebuilt as 224 px per-swimmer crops with 30 % padding, trained on those crops: **0.990** `swimming` and **0.663** `drowning` on its own crop test set, **0.000** overall on the project's 6,699 validation crops; 10,608 of 10,608 `swim` boxes and 3,394 of 3,399 `drown` boxes predicted as background | Same, matching the project's input shape, crop size and resolution | The row above. Matching the framing did not help, so the collapse is not a framing mismatch |
+
+## 3. What the day's work changed
+
+**Four external datasets, cleaned and split so nothing leaks.** `deeprescue` (9,990 images, CC0), `meepsn` (2,000 images, MIT repo, CC BY 4.0 dataset) and `uddd` (5,613 images, no licence declared, cited to a peer-reviewed paper), plus a `merged` ablation. The cleaning is documented and reproducible: `meepsn` shipped a random Roboflow split with 2,906 near-duplicate pairs straddling its own train/valid/test, and was re-split from scratch; `deeprescue` shipped no split at all, 168 annotations with string box coordinates, and a class inventory that had to be reduced to three; the residual cross-split near-duplicate count is reported rather than hidden: 0 at hamming ≤ 2 and 452 at ≤ 4 for deeprescue, 0 and 20 for UDDD (`reports/integrity.md`, `reports/uddd.md`). Images are not committed; the manifests and a materializer that reproduces the audited split byte for byte are (`experiments/external-datasets-2026-12/README.md`).
+
+**What that proved: the drowning pretraining is worth more than capacity.** On UDDD, changing only the starting weights on a fixed architecture moved `drowning` mAP@50 by 0.267 (0.545 to 0.812), while a four-times-larger model (`yolo26n` 2.6 M parameters to `yolov8s` 11.1 M) from the same COCO start moved it by 0.010. Drowning recall went from 0.543 to 0.815 and precision from 0.866 to 1.000 at conf 0.25. Nearly all of the gain is the pretraining, not the model size. `struggling` stays flat in both comparisons, which is what should be expected when the class's output is randomly initialised in every fine-tune.
+
+**What that proved: transfer to the project's own footage collapses.** The UDDD model scores 0.006 overall mAP@50 on the project's own validation split, and 0.000 when both sides are rebuilt as per-swimmer crops at the same size and resolution. That second row is the important one: it rules out framing, crop shape and resolution as the explanation. Something in the footage itself, water colour or turbidity, camera height or angle, sharpness, or the pose inside the crop, does the damage, and these two runs cannot separate which. The practical consequence is that a public drowning dataset, however well audited, is not a substitute for labelled data from the deployment pool.
+
+**A finding that changes what the dataset is worth: the labels are clip-level.** The `drown` label is not a per-frame annotation of drowning. It is a clip-level attribute stamped onto nearly every frame of a clip that contains a drowning event: 29 of 62 source videos carry a `drown` box in 95 % or more of their frames, and 22 carry exactly one `drown` box in every frame (`docs/EXPERIMENTS.md`, section 1). Per-frame `drown` detection is therefore not a learnable task on this data, and the per-class numbers measure the detector's ability to reproduce a stamp, not to find the moment. It also explains why 100 epochs did not beat 30 class-weighted ones: the ceiling is the label, not the schedule.
+
+**A finding about the evidence base: the video data is not independent.** The project's 91 clips, 48,070 frames, 99,602 boxes and 24,506 `drown` boxes are byte-for-byte the label set of the public `Z5cc/drowning-detection` repository, which ships no licence and rebuilds its clips from 82 YouTube videos (`reports/z5cc-labels.md`). So there is no held-out video source in this project at all: every video number is an in-domain number, and for clips in the training split a memorisation number. The genuine cross-dataset evidence has to come from the image sets, and it did.
+
+**Six bugs found and fixed in the pipeline, each with a test.** `point_in_polygon()` divided by `abs(yj - yi)`, so its ray-crossing test was wrong for any edge that runs upward; axis-aligned rectangles hid it, which is why the benchmark numbers stand, but `--auto-roi` was testing against a different region than it computed. Alerts queued at the end of a stream were silently dropped, because `close()` set the stop flag before queueing the sentinel, so the last seconds of a session, the ones most likely to matter, lost their alerts. A dropped alert still started its per-swimmer cooldown. `--roi` rejected the comma form its own help documented. `python src/run_demo.py --help` died on a machine without torch. `peak_drown_ema` published the final EMA rather than the peak, so a swimmer whose score spiked and decayed was reported as never having risen above background. Plus two missing requirements, a README layout that described a repository that no longer existed, a framework version nothing records, and three claims in `docs/ARCHITECTURE.md` the code does not support (`docs/PROJECT-REVIEW.md`, H1, H4, M1 to M8).
+
+**Three bugs fixed in the n8n chain, and three defects found before deployment.** `encode_frame_jpeg` raised instead of returning `None`, so the suite was red on any machine that had installed `requirements.txt`. `redacted()` printed the full webhook URL, which is a bearer credential. `close()` dropped the backlog and `flush()` could return early, the same shutdown bug as above. Separately, checking every node's parameters against the compiled `n8n-nodes-base` 3.6.6 descriptions found that the ACK inline keyboard was nested where n8n ignores it (the button would have vanished with no error), that `showAlert` is not a parameter name (`show_alert` is), and that the duplicate-repair Sheets node used `defineBelow` with an empty schema, which throws at run time, exactly when the repair path was needed (`docs/n8n-review.md`).
+
+**The test suites went from nothing to real.** 22 unit tests now cover `src/` (there were none), including the polygon cases, the alert drain, the cooldown ordering, the `--roi` parser and `run_demo --help`. The n8n suite gained the emitter and workflow-shape tests, and on the merged tree it collects **128** tests and passes (measured here; `docs/n8n-review.md` says 121), with a test that runs the Python and JavaScript HMAC implementations against each other so the two sides of the ACK contract cannot drift.
+
+**The notebook was stripped of its committed outputs but not fixed.** `notebooks/computer-vision.ipynb` does not import `src/`. It writes the modules into `/kaggle/working/` from string literals and imports those, and the copy has already drifted: all three Stage-4 behaviour functions are missing from it. Anyone re-running that Colab gets a pipeline without the behaviour layer. Replacing the string literals with a `git clone` changes how the Colab runs and needs to be re-executed to prove it still works, which cannot be done without the dataset, so it was left for the team (`docs/PROJECT-REVIEW.md`, H2).
+
+## 4. Strengths
+
+1. **Every headline number traces to an artifact that contains it.** The audit re-derived the whole results table: 2,561,683 parameters in `results/model_summary.json`, epoch-5 metrics in row 5 of `results/training_results.csv`, 19.69 ms and 53.2 FPS in `results/realtime_report_test_pool.json`, 320 events and 82 strong in `results/derived_event_summary.json`. All of them check out (`docs/PROJECT-REVIEW.md`, strength 1).
+2. **The documentation says what it did not measure.** `docs/EVALUATION.md` carries an explicit "Not measured" list, notes that the confusion matrix was taken at conf 0.25 while the pipeline runs at 0.18, and states that the temporal layer's false-positive filtering is design intent rather than a measurement. The README opens with a "not a safety product" banner. This is the hardest thing to get right and it is right.
+3. **The splits are leak-free and the check is automated.** The event corpus's split is video-grouped and `split_check.ok` is true in `results/derived_event_summary.json`; the external datasets were re-split by source group after the audit found 2,906 leaking pairs in the shipped `meepsn` split; the residual cross-split near-duplicate count is reported rather than hidden (`reports/integrity.md`).
+4. **The alerting path cannot slow the video loop, and now it cannot lose the end of a stream either.** Bounded queue, daemon worker, drop-oldest, retries that honour Telegram's `retry_after`, non-429 4xx treated as final, and after this work an in-flight counter and a sentinel queued behind the backlog (`src/alerts.py`, `tests/test_alerts.py`).
+5. **The n8n chain's guarantees are tested as behaviour, not asserted.** 128 tests on the merged tree, with a manual clock and stubbed services: escalation at the 8.000 s boundary and not at 7.999, one page between the Wait node and the watchdog, a second tap cannot overwrite the first response time, forged and replayed and expired links refused, an ACK from the wrong chat refused, a Gemini outage still closing the incident, a full queue paging instead of dropping (`integrations/n8n/tests/`, `sim/out/test-run.txt`).
+6. **The external-dataset work is reproducible without the data.** Manifests, builders and a materializer that was verified byte-identical on all three sets, so the audited split can be rebuilt from a public download (`experiments/external-datasets-2026-12/`).
+7. **The capacity-matched control was done properly.** The obvious way to claim "drowning pretraining helps" is to compare a big pretrained model to a small COCO one. This work held the architecture fixed and moved only the weights, and reports the delta against the matched control rather than against the convenient one (`results-gpu.md`, section 4).
+8. **Event derivation is config-driven.** Every threshold lives in `configs/submersion_events.yaml` with a comment, and each derived interval records the cue list and the parameters that produced it, so a re-run is a config edit (`docs/EVENT_ANNOTATION.md`).
+
+## 5. Weaknesses and open problems
+
+Graded by what breaks if it is left alone. Each says what is being done and what is not.
+
+### High
+
+**H1. Alarm precision and recall are unmeasured, and nothing in this project establishes that it works as a detector of events.** There is no labelled event ground truth and no held-out footage. Every number in section 2 is either a detection metric, a clip classification or a runtime measurement. *Being done:* nothing yet; the work is specified in `docs/IMPROVEMENTS.md` item 2. *Not being done:* the annotation itself, because it needs a person and the source clips.
+
+**H2. The notebook is a second, already-diverged copy of the pipeline.** 271 of the 349 substantial lines of `src/submersion_detector.py` and 130 of 248 in `src/realtime_pipeline.py` appear verbatim inside string literals in `notebooks/computer-vision.ipynb`, and all three Stage-4 behaviour functions are missing from the copy. The README describes the notebook as the thing that "builds, runs and benchmarks the pipeline", so this is a live trap for anyone who follows it. *Being done:* the committed outputs were stripped. *Not being done:* replacing the literals with an import, because that needs the dataset and a re-execution to prove it still runs, which is not a change to make the day before a defence.
+
+**H3. The dataset's licensing is unresolved, and the README does not say so.** The training data is the label set of a third-party repository that ships no licence and rebuilds its clips from 82 YouTube videos; `site/assets/demo_clip.mp4` is a clip cut from that footage and is deployed publicly. The README's licence section mentions only Ultralytics and AGPL-3.0. UDDD, the primary external set, also declares no licence, though it is publicly downloadable and citable. *Being done:* the evidence is written up in `reports/z5cc-labels.md` and `reports/uddd.md`. *Not being done:* choosing a licence and deciding what footage may be redistributed, which is the team's call.
+
+**H4. The detector is weak at the operating point, and the weak numbers are the honest ones.** `drown` precision 12.9 % and recall 43.9 % at conf 0.25; the largest error cells are true `swim` called `drown` (5,398 boxes) and background called `drown` (4,703). The model was trained for 10 epochs at 320 px and served at 640 px. `docs/EVALUATION.md` states plainly that the detector alone is not usable. *Being done:* the external-dataset work established what a better starting point is worth. *Not being done:* retraining on the project's own data with a corrected label formulation and a real schedule.
+
+**H5. The label formulation caps everything downstream.** `drown` is a clip-level stamp, not an event label. That is why the derived-event audit found only 1 of 32 sampled intervals corresponded to a swimmer going under, and why the 5 s and 10 s timers end up filtering persistence of a class label rather than filtering submersions. *Being done:* the finding is documented, and the 70 `drown`-class intervals in `labels/derived/drown_class_intervals.json` are a starting point. *Not being done:* relabelling.
+
+### Medium
+
+**M1. The n8n chain has never run.** No live n8n instance, no real Telegram tap, no Google sheet, no mailbox, no Gemini call, no WAHA session, and Postgres is a Python object in the tests. Every guarantee that matters lives in SQL that has never executed against a server (`docs/n8n-review.md`, "What is still untested"). The deploy kit and `deploy/smoke-test.mjs` exist to close this, and nobody has run them.
+
+**M2. Stage 4 is implemented and untrained.** The fusion, the rolling buffer and the hysteresis are wired in and have never seen a checkpoint. It is the only layer that could catch a swimmer who is visible but behaving wrongly, and today it contributes nothing.
+
+**M3. The external-dataset numbers are in-domain and small.** One seed per configuration, no hyperparameter search, one GPU, one session, and validation sets as small as 16 boxes. UDDD results measure unseen moments of three takes with the same swimmer, pool and cameras; they are not transfer to a new pool.
+
+**M4. The transfer collapse is unexplained.** Two runs establish that matching crop shape and resolution does not recover any performance on the project's footage, and cannot say which property of the footage is responsible. That is a question, not an answer, and it is the one that decides whether external data can help at all.
+
+**M5. Nothing is pinned, and there is no CI.** Every requirement is a lower bound, so two installs a month apart resolve differently; the only version recorded anywhere is Ultralytics 8.4.213 in the checkpoint, and the external-dataset runs used 8.4.250 (`requirements.txt`, `results-gpu.md`). There is no workflow, no lint configuration and no test runner that covers `src/`.
+
+**M6. `results/*.json` predate the `peak_drown_ema` fix.** They carry the old meaning of the field and a summary without `final_drown_ema`. Regenerating them needs the 197 MB source clip, which is not in the repository.
+
+### Low
+
+**L1. Sources disagree in three places, and none of them was resolved by picking one.** (a) Test counts: `docs/PROJECT-REVIEW.md` reports 102 n8n tests and a combined 124 after its fix, `docs/n8n-review.md` reports 121, and the merged tree actually collects 128 and passes; the `src/` suite collects 22, of which two modules (13 tests) skip without OpenCV, leaving 9 that run on a machine with only numpy and PyYAML. Neither document's total matches the merged tree, because neither was re-taken after the merge. (b) Dataset size: `docs/EXPERIMENTS.md` describes "the same 31,843-image dataset described in `DATA.md`", but `DATA.md` and every other document say 91 clips and 48,070 labelled frames, and 31,843 appears nowhere else in the repository. (c) Test split: the README says "there is no held-out test split in the artifacts", while `labels/derived/video_split.json` records a 41 / 8 / 10 video train / val / test assignment and the event summary reports 43 test events. The split exists; what does not exist is any detector evaluation on it.
+
+**L2. Duplicated resolution arithmetic and a hard-coded velocity threshold.** `stream()` and `_normalize_frame_resolution()` compute the processed frame size twice, and `frame_area`, which drives `min_box_area_ratio`, comes from the first computation. `_check_boundary_exit()` uses a literal 15.0 px/s in four comparisons while every other threshold is a named config field.
+
+**L3. Orphan and duplicated artifacts.** `results/figures/BoxF1_curve.png` is referenced by nothing. Three PNGs are byte-identical between `results/figures/` and `site/assets/`; the duplication is justified because `site/` deploys standalone, but it is maintained by hand.
+
+**L4. No `LICENSE` file.** Without one the default is all-rights-reserved, which contradicts publishing the repository as a portfolio piece, and the AGPL-3.0 obligations that come with Ultralytics weights are not addressed.
+
+## 6. What to do next
+
+Ranked by value per effort. The order departs from `docs/IMPROVEMENTS.md` in one place and the reason is given.
+
+| # | Action | Why it is here | Cost | How you would know it worked |
+| --- | --- | --- | --- | --- |
+| 1 | **Label the events, then measure alarms.** Take 20 to 30 of the project's own clips, mark the true start and end of each distress or submersion episode, run the pipeline over them, and report per clip whether it alarmed, how many seconds after the true onset, and how many spurious alarms per hour. | It is the only thing that turns every other number in this repository from "plausible" into "measured", and it is the first question anyone will ask. Everything below depends on it, including the timer tuning and the decision about whether the current formulation can work at all. | About a day of annotation plus a small scoring script. | A table of alarm precision, alarm recall, median time to alarm and false alarms per hour on clips that were not used to design the thresholds. Expect the first result to be uncomfortable. |
+| 2 | **Fix the label formulation before training anything again.** Replace the clip-level `drown` stamp with event intervals, starting from the 70 `drown`-class intervals already in `labels/derived/drown_class_intervals.json` and the 73 drown intervals in the Z5cc labels. | This is the ceiling, not the schedule. 100 epochs did not beat 30 class-weighted ones because the target is a stamp. Training a better model against a clip-level label buys reproduction of the stamp. | A few days of relabelling, and it can start with the clips from item 1. | Per-frame `drown` precision above the 24 % class-prior baseline, and a validation curve that stops improving for a reason other than the epoch budget. |
+| 3 | **Train the detector properly on the corrected labels:** 60 to 100 epochs at 640 px, cosine schedule, patience 20 so early stopping can fire, `imgsz=640` at inference to remove the 320/640 mismatch, and copy-paste or class weighting for the 3.1 : 1 imbalance. | `docs/IMPROVEMENTS.md` item 1, still correct as an engineering step, demoted below items 1 and 2 because with a clip-level label it improves the wrong target. | 6 to 10 GPU-hours on a free T4. No code changes. | mAP@50 above 0.6 and `drown` recall above 0.7 on the same validation split, with the alarm numbers from item 1 also improving. |
+| 4 | **Try the drowning-pretrained start on the project's own data.** Fine-tune from the `yolo8s` drowning checkpoint rather than from COCO. | It is the single largest measured effect in the whole body of work: +0.267 `drowning` mAP@50 at matched capacity on UDDD. | GPU hours, plus a licence decision: that checkpoint is AGPL-3.0 and would relicense the repository. | The same delta, measured on the project's own split. If it does not appear there, the transfer collapse explains why and that becomes the finding. |
+| 5 | **Tune the timers against the labelled events** instead of by hand: grid-search the 5 s / 10 s and 2.5 s / 5 s timers and the EMA alpha, optimising time to alarm at a fixed false-alarm budget. | Every threshold in Stage 3 was reasoned out, not fitted, and the benchmark clip missed its first warning by 0.8 s. | Hours of CPU once item 1 exists. | Lower median time to alarm at equal false alarms, on held-out clips. |
+| 6 | **Kill background false positives with the water mask.** Mask the water polygon before detection so deck, lane ropes and reflections never reach the model. | 4,703 background boxes called `drown` is the dominant error, and the ROI is already computed. This is the cheapest of the three options in `docs/IMPROVEMENTS.md` item 4. | Half a day. | The background column of the confusion matrix drops sharply with no loss of `drown` recall. |
+| 7 | **Run the n8n chain end to end once**, against a real Postgres and a real n8n, using the deploy kit and `deploy/smoke-test.mjs`. | Every guarantee that matters is in SQL that has never executed against a server, and the first import is the first execution. | A day, plus a tunnel for the Telegram callback. | An incident that opens, alerts, escalates and closes in a real ledger, with the row and the timestamps to show it. |
+| 8 | **Resolve the licensing before publishing anything else.** Decide what may be redistributed, and add a `LICENSE`. | Publicly deployed third-party footage with no licence is a problem that grows with the portfolio's reach, and it is the team's decision, not a reviewer's. | An hour of discussion. | A licence file, and a README licence section that says what the footage is. |
+
+Two things not to spend time on, for the reasons in `docs/IMPROVEMENTS.md`: a bigger detector architecture before items 1 to 3, and any live alerting integration before item 1. Wiring alarms to a phone before the false-alarm rate is known is how a project gets uninstalled in a week.
+
+## 7. Honest summary
+
+This is a well-built pipeline around an under-trained detector, measured more honestly than most student projects and validated far less than it needs to be. What works is the engineering: detection, tracking, canonical identities and a temporal state machine run end to end at 53 FPS on a single T4, the tracking layer halves the raw ID count, every number in the documentation traces to an artifact, and today's audit found and fixed six real bugs with a test each. What does not work is the thing the project is named after. The detector has 12.9 % precision and 43.9 % recall on the `drown` class, the training label is a clip-level stamp rather than an event, and on the only clip the system has been run on no alarm of any severity fired, missing its first threshold by 0.8 s. Today's external-dataset work showed that a drowning-pretrained model is worth far more than a bigger one (+0.267 mAP@50 against +0.010), and then showed that none of it transfers to this footage: 0.006 mAP@50 on full frames and 0.000 when the inputs are matched. So the honest position is that the system demonstrates a design, not a capability: it runs, it tracks, it produces events, and whether it would catch a drowning in a real pool is unmeasured, unlabelled and untested. The next step is not a better model. It is labelling 20 to 30 clips and finding out what the alarms actually do.

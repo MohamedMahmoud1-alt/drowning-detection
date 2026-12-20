@@ -124,7 +124,8 @@ The full design, thresholds and event catalogue are in [`docs/ARCHITECTURE.md`](
 │   ├── EVENT_ANNOTATION.md       Derived submersion events, and what the visual audit found
 │   ├── EXPERIMENTS.md            The external-dataset experiments, with counts and caveats
 │   ├── TRAINING-HANDOFF.md       How to reproduce the training runs elsewhere
-│   └── PROJECT-REVIEW.md         Strengths, weaknesses and what is still open
+│   ├── PROJECT-REVIEW.md         Strengths, weaknesses and what is still open
+│   └── PROJECT-REPORT.md         What is measured, what is not, and what to do next
 ├── site/
 │   ├── index.html                Project page: results, figures, demo clip
 │   └── assets/                   Demo clip, frames and the figures the page shows
