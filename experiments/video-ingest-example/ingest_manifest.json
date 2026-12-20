@@ -1,0 +1,127 @@
+{
+  "manifest_version": 1,
+  "tool": "scripts/video_ingest.py",
+  "created_at": "2026-12-20T20:33:02+02:00",
+  "source": {
+    "path": "site/assets/demo_clip.mp4",
+    "resolved_path": "/downloads/drowning-detection/site/assets/demo_clip.mp4",
+    "width": 880,
+    "height": 496,
+    "fps": 30.0,
+    "frame_count": 300,
+    "duration_sec": 10.0,
+    "codec": "h264",
+    "rotation_metadata_deg": 0.0,
+    "backend": "FFMPEG",
+    "frame_timing": {
+      "verified_constant": true,
+      "variable_frame_rate": false,
+      "max_gap_deviation_sec": 0.0,
+      "sampled_frames": 120
+    }
+  },
+  "request": {
+    "target_fps": 15.0,
+    "size": "640x360",
+    "fit": "pad",
+    "roi": null,
+    "auto_roi": false,
+    "start_sec": 0.0,
+    "end_sec": null,
+    "clip_seconds": 4.0,
+    "overlap_seconds": 1.0,
+    "emit": "clips"
+  },
+  "target": {
+    "fps": 15.0,
+    "width": 640,
+    "height": 360,
+    "fit": "pad",
+    "output_frames": 150
+  },
+  "transformations": [
+    {
+      "name": "trim",
+      "params": {
+        "start_sec": 0.0,
+        "end_sec": 10.0,
+        "requested_end_sec": null,
+        "clamped_to_file_end": false
+      }
+    },
+    {
+      "name": "resize",
+      "params": {
+        "from": "880x496",
+        "to": "640x360",
+        "content": "640x360",
+        "fit": "pad",
+        "aspect_ratio_preserved": true,
+        "aspect_ratio_change_pct": 0.202,
+        "pad_px": {
+          "x": 0,
+          "y": 0
+        },
+        "upscaled": false,
+        "interpolation": "INTER_AREA"
+      }
+    },
+    {
+      "name": "resample_fps",
+      "params": {
+        "from": 30.0,
+        "to": 15.0,
+        "method": "nearest-source-frame",
+        "dropped_or_repeated": "dropped"
+      }
+    },
+    {
+      "name": "split",
+      "params": {
+        "clip_seconds": 4.0,
+        "overlap_seconds": 1.0,
+        "clips": 3
+      }
+    }
+  ],
+  "outputs": [
+    {
+      "kind": "video",
+      "frames": 60,
+      "fps": 15.0,
+      "width": 640,
+      "height": 360,
+      "source_start_sec": 0.0,
+      "source_end_sec": 4.0,
+      "path": "experiments/video-ingest-example/clip_000.mp4",
+      "codec": "mp4v"
+    },
+    {
+      "kind": "video",
+      "frames": 60,
+      "fps": 15.0,
+      "width": 640,
+      "height": 360,
+      "source_start_sec": 3.0,
+      "source_end_sec": 7.0,
+      "path": "experiments/video-ingest-example/clip_001.mp4",
+      "codec": "mp4v"
+    },
+    {
+      "kind": "video",
+      "frames": 60,
+      "fps": 15.0,
+      "width": 640,
+      "height": 360,
+      "source_start_sec": 6.0,
+      "source_end_sec": 10.0,
+      "path": "experiments/video-ingest-example/clip_002.mp4",
+      "codec": "mp4v"
+    }
+  ],
+  "warnings": [],
+  "frame_mapping": {
+    "method": "nearest-source-frame",
+    "note": "output frame k stands for source time start_sec + k / target_fps; the source frame nearest that time was kept"
+  }
+}

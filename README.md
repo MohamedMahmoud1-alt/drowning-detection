@@ -93,6 +93,7 @@ them says what it measured and what it did not.
 | What did the derived-event work find? | [`docs/EVENT_ANNOTATION.md`](docs/EVENT_ANNOTATION.md) |
 | What did the external-dataset experiments show? | [`docs/EXPERIMENTS.md`](docs/EXPERIMENTS.md), and the reports in [`experiments/external-datasets-2026-12/`](experiments/external-datasets-2026-12/README.md) |
 | How do I retrain it somewhere else? | [`docs/TRAINING-HANDOFF.md`](docs/TRAINING-HANDOFF.md) |
+| How do I get a new video into the format the pipeline expects? | [`docs/INGEST.md`](docs/INGEST.md) |
 | What should be done next, and in what order? | [`docs/IMPROVEMENTS.md`](docs/IMPROVEMENTS.md) |
 | What is the honest overall picture? | [`docs/PROJECT-REPORT.md`](docs/PROJECT-REPORT.md) |
 | What was audited, and what was fixed? | [`docs/PROJECT-REVIEW.md`](docs/PROJECT-REVIEW.md) |
@@ -122,10 +123,12 @@ them says what it measured and what it did not.
 │   └── n8n/                      The alert -> ACK -> escalation workflow, its ACK service,
 │                                 a local deploy kit and a simulation harness. See its README.
 ├── experiments/
-│   └── external-datasets-2026-12/   Building the external datasets, the leak-free splits and
-│                                 the training handoff. Reports and data.yaml files included.
+│   ├── external-datasets-2026-12/   Building the external datasets, the leak-free splits and
+│   │                             the training handoff. Reports and data.yaml files included.
+│   └── video-ingest-example/     One real ingest run on the demo clip, with its manifest
 ├── scripts/
-│   └── sync_site_assets.py      Copies results/figures into site/assets and checks they match
+│   ├── sync_site_assets.py      Copies results/figures into site/assets and checks they match
+│   └── video_ingest.py          Normalises any video to the pipeline's format, with a manifest
 ├── notebooks/
 │   └── computer-vision.ipynb     Kaggle/Colab run that imports src/ and benchmarks it
 ├── weights/
@@ -173,10 +176,10 @@ Both test suites need no GPU, no weights and no video. From the repository root:
 python -m pytest tests integrations/n8n/tests
 ```
 
-On a clean clone that collects **155 tests** (128 in `integrations/n8n/tests`, 27 in
-`tests/`) and all of them pass. Two of the modules, 13 tests between them, import OpenCV
-and skip without it, so a machine with only numpy and PyYAML collects 14 of the 27. Five
-of the 27 are not about the pipeline at all: they check that the repository agrees with
+On a clean clone that collects **201 tests** (128 in `integrations/n8n/tests`, 73 in
+`tests/`) and all of them pass. Three of the modules, 61 tests between them, import OpenCV
+and skip without it, so a machine with only numpy and PyYAML collects 12 of the 73. Five
+of the 73 are not about the pipeline at all: they check that the repository agrees with
 itself (the site's figures match `results/figures/`, no figure is orphaned, every document
 is linked, every relative link resolves, every environment variable is documented).
 [`CONTRIBUTING.md`](CONTRIBUTING.md) has the per-script commands and the conventions.
@@ -204,6 +207,19 @@ python src/run_demo.py \
 ```
 
 Add `--display` to watch the annotated stream in a window, or pass a camera index / RTSP URL as `--source`. Add `--behavior-model /path/to/videomae_dir` to enable Stage 4, or `--no-alerts` to silence Telegram alerts for a run.
+
+New footage that is not already 30 FPS and a sane size goes through the ingest tool first,
+which normalises it and records what it changed:
+
+```bash
+python scripts/video_ingest.py --source phone.mp4 --size 1280x720 --fps 30 \
+    --clip-seconds 20 --overlap-seconds 2 --out outputs/ingest
+```
+
+It writes the clips plus `outputs/ingest/ingest_manifest.json`, and it refuses a rotation
+flag, a variable frame rate, a codec OpenCV cannot open or a target larger than the source
+with a message that says what to do instead. [`docs/INGEST.md`](docs/INGEST.md) explains
+what it normalises and, more importantly, what normalising a video cannot fix.
 
 From Python:
 
