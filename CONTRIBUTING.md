@@ -38,9 +38,9 @@ python -m unittest discover -s tests -p 'test_*.py'
 python -m unittest discover -s integrations/n8n/tests -p 'test_*.py'
 ```
 
-On a clean clone the two suites collect **155 tests** (128 in `integrations/n8n/tests`,
-27 in `tests/`) and all pass. Two of the modules, 13 tests between them, import OpenCV and
-skip without it, so a bare `numpy` + `pyyaml` machine collects 14 of the 27 instead.
+On a clean clone the two suites collect **201 tests** (128 in `integrations/n8n/tests`,
+73 in `tests/`) and all pass. Three of the modules, 61 tests between them, import OpenCV and
+skip without it, so a bare `numpy` + `pyyaml` machine collects 12 of the 73 instead.
 Neither suite needs a GPU, the checkpoint or a video.
 
 `tests/test_repo_consistency.py` is not about the pipeline: it checks that the figures
@@ -66,6 +66,7 @@ points:
 | `python src/alerts.py --show-config` / `--test` | Telegram settings, and one real test message |
 | `python src/incident_emitter.py --show-config` / `--test` | n8n webhook settings, and one synthetic incident |
 | `python src/derive_submersion_events.py --config configs/submersion_events.yaml` | Rebuild the derived events from the box corpus (needs the dataset) |
+| `python scripts/video_ingest.py --help` | Normalise a video to the pipeline's format, with a manifest of every change |
 | `python src/drowning_analysis.py train --help` | Stage 4 training (needs the GPU stack; see below) |
 | `python experiments/external-datasets-2026-12/materialize.py --help` | Rebuild an audited external dataset from its committed manifest |
 | `python scripts/sync_site_assets.py --check` / `--write` | Compare, or copy, the figures the project page shows |
