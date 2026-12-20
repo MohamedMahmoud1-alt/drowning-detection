@@ -132,6 +132,28 @@ the early-sign class (struggling) the project claims to detect and currently doe
 it mixes underwater pool footage with above-water YouTube footage and dilutes struggling, which only
 UDDD has; do not ship it as the headline.
 
+## Foreign checkpoints and the starting-point comparison
+
+`experiments/external-datasets-2026-12/reports/checkpoints.md` lists every drowning-specific
+checkpoint that actually downloads and loads, with its licence and its class index order. In short:
+H20Saver `best.pt` (no licence declared, 3 classes, `0 drowning`), INO-YOLO `INO-YOLO.pt` (MIT, 2
+classes, needs `timm` + `einops` + its three custom modules registered), YOLO8s drowning (AGPL-3.0,
+2 classes), `best_pool_adult_child.pt` (MIT, person detection in a pool, not drowning). meepsn's
+`yolo26n.pt` is stock COCO, so it is the control, not a drowning checkpoint. UDDD, MS-YOLO and
+YOLO11-LiB publish no weights; randhana's `model.pth` is not an ultralytics checkpoint and does not
+load.
+
+Two traps to handle explicitly. Class order differs in every one of them (UDDD is `0 swimming`, so
+map by name, not index). And **no foreign checkpoint has a `struggling` class**: zero-shot numbers on
+UDDD can only cover swimming and drowning, and every fine-tune initialises the struggling head from
+scratch, so the struggling number measures UDDD's labels rather than any transfer.
+
+Protocol: (1) each checkpoint zero-shot on `splits/uddd/test.txt` at conf 0.25 with names mapped;
+(2) each fine-tuned with `configs/yolo26n.yaml` and a head reinitialised to UDDD's three classes;
+(3) `yolo26n.pt` from COCO fine-tuned identically as the control. Report per-class P/R/mAP@50 and
+confusion matrices, with the delta between (2) and (3) as the value of the pretrained start. Weights
+are not committed: one has no licence and one is AGPL-3.0.
+
 ## Evaluation-only material, not to be redistributed
 
 `Z5cc/drowning-detection` ships 91 CVAT XML label files and a script that reconstructs 111 clips by
