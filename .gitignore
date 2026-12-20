@@ -31,6 +31,14 @@ training_runs/
 # Pipeline output
 outputs/
 
+# Test and coverage output
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Vercel CLI state (site/ is deployed from its own directory)
+.vercel/
+
 # OS / editor
 .DS_Store
 .vscode/

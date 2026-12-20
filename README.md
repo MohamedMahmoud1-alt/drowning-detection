@@ -84,16 +84,25 @@ The full design, thresholds and event catalogue are in [`docs/ARCHITECTURE.md`](
 
 ```
 .
-├── src/
+├── src/                          The detection stack. Nothing here needs the dataset.
 │   ├── submersion_detector.py    Stage 3: canonical IDs, state machine, risk score, events
 │   ├── realtime_pipeline.py      Stages 1-3 wired together: capture, inference, tracking, HUD
 │   ├── drowning_analysis.py      Stage 4: VideoMAE behaviour model (inference + training CLI)
 │   ├── alerts.py                 Optional Telegram phone alerts for critical/warning events
+│   ├── incident_emitter.py       Optional n8n incident webhook, the stateful half of the response chain
+│   ├── ack_tokens.py             Signed ACK tokens shared by the emitter and the ACK service
 │   ├── derive_submersion_events.py  Derives frame-level events from the per-frame boxes
 │   └── run_demo.py               Command-line demo: video in, annotated video + JSON report out
+├── tests/                        Unit tests for src/. Runs without a GPU, weights or video.
 ├── configs/
 │   ├── pool_bytetrack.yaml       ByteTrack settings tuned for pool scenes
 │   └── submersion_events.yaml    Every parameter the event derivation uses
+├── integrations/
+│   └── n8n/                      The alert -> ACK -> escalation workflow, its ACK service,
+│                                 a local deploy kit and a simulation harness. See its README.
+├── experiments/
+│   └── external-datasets-2026-12/   Building the external datasets, the leak-free splits and
+│                                 the training handoff. Reports and data.yaml files included.
 ├── notebooks/
 │   └── computer-vision.ipynb     Colab that builds, runs and benchmarks the pipeline
 ├── weights/
@@ -103,6 +112,7 @@ The full design, thresholds and event catalogue are in [`docs/ARCHITECTURE.md`](
 │   ├── realtime_report_test_pool.json   Full run report on the 524-frame test clip
 │   ├── realtime_telemetry_test_pool.csv Per-frame latency and swimmer counts
 │   ├── model_summary.json        Checkpoint metadata (classes, parameters, training args)
+│   ├── derived_event_summary.json       Counts and durations for the derived events
 │   └── figures/                  Confusion matrix, PR/F1 curves, benchmark plot, val batches
 ├── labels/
 │   └── derived/                  Event intervals derived from the boxes (not hand labels)
@@ -111,11 +121,14 @@ The full design, thresholds and event catalogue are in [`docs/ARCHITECTURE.md`](
 │   ├── EVALUATION.md             How good the model actually is, measured and unpacked
 │   ├── DATA.md                   Dataset, labels and how to obtain them
 │   ├── IMPROVEMENTS.md           What to fix next, ordered by impact
-│   └── EVENT_ANNOTATION.md       Derived submersion events, and what the visual audit found
+│   ├── EVENT_ANNOTATION.md       Derived submersion events, and what the visual audit found
+│   ├── EXPERIMENTS.md            The external-dataset experiments, with counts and caveats
+│   ├── TRAINING-HANDOFF.md       How to reproduce the training runs elsewhere
+│   └── PROJECT-REVIEW.md         Strengths, weaknesses and what is still open
 ├── site/
 │   ├── index.html                Project page: results, figures, demo clip
 │   └── assets/                   Demo clip, frames and the figures the page shows
-├── .env.example                  Variable names for the optional Telegram alerts
+├── .env.example                  Variable names for the optional Telegram alerts and n8n webhook
 └── requirements.txt
 ```
 
@@ -126,6 +139,20 @@ git clone https://github.com/MohamedMahmoud1-alt/drowning-detection.git
 cd drowning-detection
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
+```
+
+The `src/` unit tests need no GPU, no weights and no video. Run them from the
+repository root with:
+
+```bash
+python -m unittest discover -s tests -p 'test_*.py'
+```
+
+The n8n integration has its own suite; run it from `integrations/n8n/tests`, which
+is where its `support` module is importable:
+
+```bash
+python -m unittest discover -s integrations/n8n/tests -p 'test_*.py'
 ```
 
 Phone alerts are optional and off by default. To have critical events reach a phone through Telegram, set these before running (see [Telegram alerts](#telegram-alerts)):
@@ -227,7 +254,7 @@ Known limitations, in order of how much they matter:
 
 ## Tech stack
 
-Python · PyTorch 2.11 · Ultralytics 8.4 · OpenCV · ByteTrack · (optional) Hugging Face Transformers / VideoMAE
+Python · PyTorch (>= 2.1, see `requirements.txt`) · Ultralytics 8.4.213, the version recorded in the checkpoint that produced `weights/best.pt` · OpenCV · ByteTrack · (optional) Hugging Face Transformers / VideoMAE
 
 ## Team
 

@@ -1,13 +1,20 @@
 # Core
 torch>=2.1
-torchvision>=0.16
+torchvision>=0.16        # pulled in by ultralytics as well; listed so a CPU-only
+                         # install can pin a matching build
 numpy>=1.24
 opencv-python>=4.8
 
 # Detection + tracking (src/realtime_pipeline.py)
 ultralytics>=8.2
 
+# Event derivation (src/derive_submersion_events.py, configs/submersion_events.yaml)
+pyyaml>=6.0
+
 # Optional behaviour analysis, Stage 4 (src/drowning_analysis.py)
 transformers>=4.40
-safetensors>=0.4
-tqdm>=4.66
+safetensors>=0.4         # transformers loads the fine-tuned checkpoint from these
+tqdm>=4.66               # transformers progress bars
+
+# Dataset build scripts (experiments/external-datasets-2026-12/)
+Pillow>=10.0

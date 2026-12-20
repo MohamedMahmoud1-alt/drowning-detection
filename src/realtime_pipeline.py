@@ -466,6 +466,9 @@ class RealtimeDrowningPipeline:
                 emitter.flush(timeout=5.0)
                 emitter.close()
             if self.notifier is not None and self._owns_notifier:
+                # Flush before closing: close() stops the worker, and an alert that
+                # was still queued when the stream ended would never be sent.
+                self.notifier.flush(timeout=5.0)
                 self.notifier.close()
             if is_live_camera:
                 grabber.release()

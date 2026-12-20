@@ -44,7 +44,7 @@ fuse_score: true
 ByteTrack alone is not enough in a pool: swimmers cross, get occluded by each other, dive, and come up as a head and shoulders that looks nothing like the box that went under. `SubmersionDetector` therefore keeps a layer of **canonical swimmer IDs** over the raw tracker IDs:
 
 - **Re-identification.** A new raw ID is attached to a lost canonical swimmer if it appears within a radius derived from the swimmer's last size and speed (`reid_base_radius_factor` 1.45, `reid_swim_speed_diag_sec` 1.15) and within `reid_max_gap_sec` (6 s), with a minimum scale ratio of 0.28 so that a head-only detection after submersion still matches.
-- **Noise rejection.** Tracks shorter than `min_valid_track_sec` (0.5 s) are marked `NOISE` and never alarm.
+- **Noise rejection.** Tracks shorter than `min_valid_track_sec` (0.5 s) are marked `NOISE` and never alarm, unless they already carried at least three `drown` boxes.
 - **Border exits.** A track that leaves through the frame edge with matching velocity is `EXITED`/`DECK_EXIT`, not submerged — this is what stops people walking along the pool deck from raising alarms.
 - **Occlusion handling.** A track that vanishes behind another swimmer (`occlusion_iou_thresh` 0.20, `occlusion_dist_factor` 0.85) becomes `OCCLUDED` and is only escalated to submerged if it does not come back within `occlusion_grace_sec` (2.5 s).
 
@@ -85,7 +85,7 @@ Resurfacing for `resurface_confirm_sec` (0.4 s) returns the swimmer to `ACTIVE` 
 **Risk score.** A single 0–1 number per swimmer, used for the HUD and for prioritising alerts:
 
 - `ACTIVE`: `max(0.70 × (0.75 × drown_ema + 0.25 × sink_cue), surface_time_factor)` — surface time ramps to 1.0 over `surface_critical_sec`.
-- `SUBMERGED_*`: `0.25 × drown_ema + 0.10 × sink_cue + 0.05 × conf_drop_cue +` a submerged-time term that grows with `submerged_sec / critical_sec`.
+- `SUBMERGED_*`: `0.85 ×` the submerged-time factor `min(1, submerged_sec / critical_sec)`, plus `0.25 × drown_ema + 0.10 × sink_cue + 0.05 × conf_drop_cue`, plus `0.20 ×` the behaviour effect when Stage 4 is on; capped at 1.
 - With Stage 4 enabled, the score is fused with the behaviour probability by noisy-OR at weight 0.80.
 
 **Event catalogue** (each carries `event_type`, `canonical_id`, `frame_idx`, `timestamp_sec`, `submerged_duration_sec`, human-readable `details`):
@@ -116,7 +116,7 @@ This layer is wired in but **not trained in this repository**. Without a fine-tu
 - Live sources (`camera index`, `rtsp://`, `http(s)://`) are read by a `LatestFrameGrabber` thread that always hands over the newest frame, so the pipeline degrades by dropping frames rather than by falling behind.
 - File sources are read sequentially and can be paced to real time (`realtime_pacing=True`) or run as fast as the GPU allows.
 - The HUD draws a colour-coded box per swimmer (lime `ACTIVE`, orange `SURFACE_DISTRESS`, yellow `OCCLUDED`, crimson `WARNING`, deep red `CRITICAL`), a pulsing ring at the last known position of submerged swimmers, and a status banner.
-- `build_summary()` returns a JSON-serialisable report of every swimmer: raw IDs merged, time visible, drown frames, submersion episodes, peak risk and final status.
+- `build_summary()` returns a JSON-serialisable report of every swimmer: raw IDs merged, time visible, drown frames, submersion episodes, the peak `drown_ema`, the final risk score and the final status.
 
 ## Phone alerts
 

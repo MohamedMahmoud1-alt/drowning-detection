@@ -231,7 +231,11 @@ class TelegramAlerter:
         self._sent_count = 0
         self._dropped_count = 0
         self._failed_count = 0
-        self._busy = False
+        #: Messages taken off the queue and not yet delivered. A single bool is not
+        #: enough: between get() returning and the worker setting it there is a
+        #: window where the queue is empty and nothing looks busy, which is exactly
+        #: the moment flush() must not return.
+        self._inflight = 0
 
     # ------------------------------------------------------------------ setup
     @classmethod
@@ -262,9 +266,12 @@ class TelegramAlerter:
                 return False
             if level == "warning" and self.config.min_level == "critical":
                 return False
-            if not self._allow(ev, level):
+            if not self._would_send(ev):
                 return False
-            return self._enqueue(format_alert(ev, level))
+            if not self._enqueue(format_alert(ev, level)):
+                return False
+            self._record_sent(ev)
+            return True
         except Exception:                                    # never break the pipeline
             log.exception("Telegram alert handling failed for event %r", ev.get("event_type"))
             return False
@@ -285,21 +292,34 @@ class TelegramAlerter:
         """Wait until the queue has drained and in-flight retries have finished."""
         deadline = time.time() + timeout
         while time.time() < deadline:
-            worker = self._worker
-            if self._queue.empty() and (worker is None or not worker.is_alive() or not self._busy):
+            if self._queue.empty() and self._inflight <= 0:
                 return
             time.sleep(0.02)
 
     def close(self, timeout: float = 10.0) -> None:
         """Stop the worker, letting queued alerts finish first."""
-        self._stop.set()
-        if self._worker is not None:
-            try:
-                self._queue.put_nowait(None)
-            except queue.Full:
-                pass
-            self._worker.join(timeout=timeout)
+        worker = self._worker
+        if worker is None:
+            self._stop.set()
+            return
+        # The sentinel is queued behind everything already waiting, so the worker
+        # delivers the backlog and then breaks. Setting _stop first would make the
+        # loop exit at the top of the next iteration and drop the backlog instead.
+        try:
+            self._queue.put(None, timeout=1.0)
+        except queue.Full:
+            pass
+        worker.join(timeout=timeout)
+        if worker.is_alive():                         # a slow retry is still running
+            self._stop.set()
+            worker.join(timeout=1.0)
+        if not worker.is_alive():
+            # Only forget the worker once it has actually exited. It can outlive the
+            # timeout mid-retry, and clearing the handle then would let the next
+            # handle_event() start a second worker on the same queue, sending every
+            # message twice.
             self._worker = None
+        self._stop.set()
 
     def stats(self) -> Dict[str, int]:
         return {
@@ -310,8 +330,15 @@ class TelegramAlerter:
         }
 
     # ---------------------------------------------------------------- internal
-    def _allow(self, ev: Mapping[str, Any], level: str) -> bool:
-        """Apply the per-swimmer cooldown and the global per-minute cap."""
+    def _would_send(self, ev: Mapping[str, Any]) -> bool:
+        """Read-only check of the per-swimmer cooldown and the global per-minute cap.
+
+        Nothing is recorded here. The cooldown used to be written before the message
+        reached the queue, so an alert dropped by a full queue still started the
+        cooldown and blocked the same swimmer and event for the next
+        ``TELEGRAM_ALERT_COOLDOWN_SEC``. An alarm that was never sent must not
+        suppress the next one.
+        """
         now = time.time()
         key = (ev.get("canonical_id"), ev.get("event_type"))
         with self._lock:
@@ -320,33 +347,42 @@ class TelegramAlerter:
                 log.debug("Cooldown: suppressing %s for swimmer %s", key[1], key[0])
                 return False
             window = [t for t in self._recent_sends if now - t < 60.0]
+            self._recent_sends = window
             if len(window) >= self.config.max_per_min:
-                self._recent_sends = window
                 log.warning("Rate limit: dropping %s for swimmer %s", key[1], key[0])
                 return False
-            window.append(now)
-            self._recent_sends = window
-            self._last_sent[key] = now
         return True
+
+    def _record_sent(self, ev: Mapping[str, Any]) -> None:
+        """Start the cooldown for this swimmer and event, and count against the cap."""
+        now = time.time()
+        key = (ev.get("canonical_id"), ev.get("event_type"))
+        with self._lock:
+            self._last_sent[key] = now
+            self._recent_sends.append(now)
 
     def _enqueue(self, text: str) -> bool:
         self._ensure_worker()
-        try:
-            self._queue.put_nowait(text)
-            return True
-        except queue.Full:
-            try:                                             # drop the oldest, keep the newest
-                self._queue.get_nowait()
-                self._dropped_count += 1
-            except queue.Empty:
-                pass
+        with self._lock:
             try:
                 self._queue.put_nowait(text)
+                self._inflight += 1
                 return True
             except queue.Full:
-                self._dropped_count += 1
-                log.warning("Alert queue full; dropping message")
-                return False
+                try:                                         # drop the oldest, keep the newest
+                    self._queue.get_nowait()
+                    self._dropped_count += 1
+                    self._inflight -= 1
+                except queue.Empty:
+                    pass
+                try:
+                    self._queue.put_nowait(text)
+                    self._inflight += 1
+                    return True
+                except queue.Full:
+                    self._dropped_count += 1
+                    log.warning("Alert queue full; dropping message")
+                    return False
 
     def _ensure_worker(self) -> None:
         with self._lock:
@@ -364,11 +400,11 @@ class TelegramAlerter:
                 continue
             if text is None:
                 break
-            self._busy = True
             try:
                 self._deliver(text)
             finally:
-                self._busy = False
+                with self._lock:
+                    self._inflight -= 1
 
     def _deliver(self, text: str) -> Dict[str, Any]:
         """Send one message, retrying transient failures with exponential backoff."""
