@@ -329,11 +329,11 @@ Python · PyTorch (>= 2.1, see `requirements.txt`) · Ultralytics 8.4.213, the v
 
 Graduation project, New Ismailia National University.
 
-- Antwan Gamil Fouad
 - Mohamed Mahmoud Mohamed Salem ([@MohamedMahmoud1-alt](https://github.com/MohamedMahmoud1-alt))
+- Antwan Gamil
 - Ali Khaled Raafat
-- Youssef Samer Hamdy
-- Abdelrahman Gamal Hussein
+- Abdelrahman Gamal Hussein Ali
+- Yousef Samer Hamdy Ali
 
 Per-member roles are not recorded in this repository.
 
