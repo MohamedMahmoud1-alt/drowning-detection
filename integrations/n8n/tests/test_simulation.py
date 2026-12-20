@@ -461,5 +461,79 @@ class TestVideoSummary(SimulationTestCase):
         self.assertIn("SUBMERSION_START", summaries[0]["body"])
 
 
+class TestReviewFixes(SimulationTestCase):
+    """The cases the review found the chain did not distinguish."""
+
+    def test_a_payload_without_a_frame_still_alerts_with_the_button(self) -> None:
+        """The photo path cannot send without binary; the text path must carry the ACK."""
+        payload = make_payload(at=self.clock.now(), image=False)
+        result = self.wf.ingest(payload)
+        self.assertEqual(result.status, INGEST_CREATED)
+        messages = self.lifeguard_messages()
+        self.assertEqual(len(messages), 1)
+        self.assertIsNone(messages[0].photo_b64, "a text-only alert sent a photo")
+        self.assertEqual(len(messages[0].buttons), 1, "the text alert lost the ACK button")
+        self.assertIn("ack:", messages[0].buttons[0]["callback_data"])
+
+    def test_ack_after_a_manual_close_keeps_both_facts(self) -> None:
+        """A human closed the row, then the lifeguard tapped: both are recorded."""
+        _, result = self.ingest()
+        incident_id = result.incident_id
+        dispatched = self.wf.ledger.get(incident_id).dispatched_at
+
+        # Somebody closes the row by hand before the window elapses.
+        self.wf.sheets.update(incident_id, {"status": "CLOSED_MANUAL"})
+        self.clock.set(dispatched + 8.0)
+        self.assertEqual(self.wf.tick().escalated, [], "escalated an incident a human had closed")
+        self.assertEqual(self.wf.ledger.get(incident_id).status, "CLOSED_MANUAL")
+
+        self.clock.set(dispatched + 9.5)
+        ack = self.wf.ack_via_callback(callback_for(incident_id), chat_id=LIFEGUARD_CHAT)
+        self.assertEqual(ack.status, ACK_ACCEPTED)
+        incident = self.wf.ledger.get(incident_id)
+        self.assertEqual(incident.close_reason, "lifeguard_ack_after_manual_close")
+        self.assertAlmostEqual(incident.response_sec, 9.5, places=3)
+        self.assertIn("closed by hand", self.closure_emails()[0]["body"])
+
+    def test_a_stale_ack_is_recorded_and_flagged_not_hidden(self) -> None:
+        """A tap on an old message is a real tap but not a reaction time."""
+        _, result = self.ingest()
+        incident_id = result.incident_id
+        dispatched = self.wf.ledger.get(incident_id).dispatched_at
+
+        self.clock.set(dispatched + 7200)
+        ack = self.wf.ack_via_callback(callback_for(incident_id), chat_id=LIFEGUARD_CHAT)
+        self.assertEqual(ack.status, ACK_ACCEPTED)
+        incident = self.wf.ledger.get(incident_id)
+        self.assertEqual(incident.close_reason, "lifeguard_ack_stale")
+        self.assertAlmostEqual(incident.response_sec, 7200.0, places=3,
+                               msg="the number must stay honest, not be clamped")
+        self.assertIn("more than an hour", self.closure_emails()[0]["body"])
+
+    def test_two_incidents_for_the_same_swimmer_are_independent(self) -> None:
+        """Two episodes of one swimmer: separate rows, separate timers, separate ACKs."""
+        first = make_payload(swimmer=3, incident_id="dd-r1-003-01", at=self.clock.now())
+        second = make_payload(swimmer=3, incident_id="dd-r1-003-02", at=self.clock.now())
+        self.wf.ingest(first)
+        self.clock.advance(1.0)
+        self.wf.ingest(second)
+
+        self.assertEqual(len(self.wf.sheets.rows), 2)
+        self.assertEqual(len(self.lifeguard_messages()), 2)
+
+        dispatched_a = self.wf.ledger.get("dd-r1-003-01").dispatched_at
+        self.clock.set(dispatched_a + 3.0)
+        self.assertEqual(self.wf.ack_via_callback(callback_for("dd-r1-003-01"),
+                                                  chat_id=LIFEGUARD_CHAT).status, ACK_ACCEPTED)
+        self.assertEqual(self.wf.ledger.get("dd-r1-003-01").status, STATUS_CLOSED_ACKED)
+        self.assertEqual(self.wf.ledger.get("dd-r1-003-02").status, STATUS_OPEN,
+                         "acking one episode closed the other")
+
+        self.clock.set(self.wf.ledger.get("dd-r1-003-02").escalate_due_at)
+        self.assertEqual(self.wf.tick().escalated, ["dd-r1-003-02"])
+        self.assertEqual(self.wf.sheets.get("dd-r1-003-01")["status"], STATUS_CLOSED_ACKED)
+        self.assertEqual(self.wf.sheets.get("dd-r1-003-02")["status"], STATUS_ESCALATED)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

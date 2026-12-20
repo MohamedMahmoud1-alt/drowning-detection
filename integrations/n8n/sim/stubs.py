@@ -273,7 +273,8 @@ class Ledger:
             if incident is not None:
                 incident.escalation_sent_at = at
 
-    def cas_ack(self, incident_id: str, at: float, source: str, by: Optional[str]) -> Optional[LedgerIncident]:
+    def cas_ack(self, incident_id: str, at: float, source: str, by: Optional[str],
+                max_age_sec: float = 3600.0) -> Optional[LedgerIncident]:
         """The ACK claim.
 
         ``UPDATE dd_incidents
@@ -287,19 +288,36 @@ class Ledger:
         ``acked_at IS NULL`` is the whole idempotency rule for the ACK: a second
         tap, from a second token, on a second device, finds no row and therefore
         cannot move the first response time.
+
+        The close reason keeps three cases apart that would otherwise all look
+        like a normal acknowledgement: one that arrived after the escalation,
+        one that arrived after a human closed the row in the sheet, and one that
+        arrived so long after the alert that the number is not a response time
+        any more (``max_age_sec``). The response time itself is never adjusted:
+        hiding a slow answer would defeat the record.
         """
         with self._lock:
             incident = self.incidents.get(incident_id)
             if incident is None or incident.acked_at is not None:
                 return None
             late = incident.status == STATUS_ESCALATED
+            manual = incident.status == STATUS_CLOSED_MANUAL
+            dispatched = incident.dispatched_at
+            stale = dispatched is not None and (at - dispatched) > max_age_sec
             incident.acked_at = at
             incident.acked_by = by
             incident.ack_source = source
-            incident.response_sec = round(max(0.0, at - incident.dispatched_at), 3)
+            incident.response_sec = round(max(0.0, at - dispatched), 3) if dispatched is not None else 0.0
             incident.status = STATUS_CLOSED_LATE_ACK if late else STATUS_CLOSED_ACKED
             incident.closed_at = at
-            incident.close_reason = "lifeguard_ack_late" if late else "lifeguard_ack"
+            if late:
+                incident.close_reason = "lifeguard_ack_late"
+            elif manual:
+                incident.close_reason = "lifeguard_ack_after_manual_close"
+            elif stale:
+                incident.close_reason = "lifeguard_ack_stale"
+            else:
+                incident.close_reason = "lifeguard_ack"
             return incident
 
     def mark_surfaced(self, incident_id: str, at: float) -> Optional[LedgerIncident]:

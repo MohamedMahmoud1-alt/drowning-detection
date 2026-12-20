@@ -344,19 +344,8 @@
           "mode": "name"
         },
         "columns": {
-          "mappingMode": "defineBelow",
-          "value": {
-            "incident_id": "={{ $('Normalize incident').first().json.incident_id }}",
-            "opened_at": "={{ $('Normalize incident').first().json.occurred_at }}",
-            "status": "OPEN",
-            "severity": "={{ $('Normalize incident').first().json.severity }}",
-            "swimmer_id": "={{ $('Normalize incident').first().json.swimmer.canonical_id }}",
-            "state": "={{ $('Normalize incident').first().json.state }}",
-            "event_type": "={{ $('Normalize incident').first().json.event_type }}",
-            "location": "={{ $('Normalize incident').first().json.zone }}",
-            "run_id": "={{ $('Normalize incident').first().json.run_id }}"
-          },
-          "matchingColumns": [],
+          "mappingMode": "autoMapInputData",
+          "value": {},
           "schema": [],
           "attemptToConvertTypes": false,
           "convertFieldsToString": true
@@ -371,7 +360,7 @@
         1780,
         120
       ],
-      "notes": "credential: Google Sheets (drowning-sheets). Writes the row the first attempt lost.",
+      "notes": "credential: Google Sheets (drowning-sheets). Writes the row the first attempt lost. autoMapInputData: defineBelow without a schema throws at run time.",
       "notesInFlow": false
     },
     {
@@ -840,7 +829,6 @@
         "columns": {
           "mappingMode": "autoMapInputData",
           "value": {},
-          "matchingColumns": [],
           "schema": [],
           "attemptToConvertTypes": false,
           "convertFieldsToString": true
@@ -1464,9 +1452,9 @@
     {
       "parameters": {
         "operation": "executeQuery",
-        "query": "WITH claimed AS (\n  UPDATE dd_incidents\n     SET acked_at = now(),\n         acked_by = $2,\n         ack_source = 'telegram_callback',\n         response_sec = EXTRACT(EPOCH FROM (now() - dispatched_at)),\n         status = CASE WHEN status = 'ESCALATED' THEN 'CLOSED_LATE_ACK' ELSE 'CLOSED_ACKED' END,\n         closed_at = now(),\n         close_reason = CASE WHEN status = 'ESCALATED' THEN 'lifeguard_ack_late' ELSE 'lifeguard_ack' END\n   WHERE incident_id = $1 AND acked_at IS NULL\n  RETURNING *\n)\nSELECT EXISTS (SELECT 1 FROM claimed) AS claimed,\n       (SELECT row_to_json(c) FROM claimed c) AS incident,\n       (SELECT to_char(acked_at, 'HH24:MI:SS') FROM dd_incidents WHERE incident_id = $1) AS first_ack_at;",
+        "query": "WITH claimed AS (\n  UPDATE dd_incidents\n     SET acked_at = now(),\n         acked_by = $2,\n         ack_source = 'telegram_callback',\n         response_sec = EXTRACT(EPOCH FROM (now() - dispatched_at)),\n         status = CASE WHEN status = 'ESCALATED' THEN 'CLOSED_LATE_ACK' ELSE 'CLOSED_ACKED' END,\n         closed_at = now(),\n         close_reason = CASE\n                          WHEN status = 'ESCALATED' THEN 'lifeguard_ack_late'\n                          WHEN status = 'CLOSED_MANUAL' THEN 'lifeguard_ack_after_manual_close'\n                          WHEN EXTRACT(EPOCH FROM (now() - dispatched_at)) > $3::numeric THEN 'lifeguard_ack_stale'\n                          ELSE 'lifeguard_ack'\n                        END\n   WHERE incident_id = $1 AND acked_at IS NULL\n  RETURNING *\n)\nSELECT EXISTS (SELECT 1 FROM claimed) AS claimed,\n       (SELECT row_to_json(c) FROM claimed c) AS incident,\n       (SELECT to_char(acked_at, 'HH24:MI:SS') FROM dd_incidents WHERE incident_id = $1) AS first_ack_at;",
         "options": {
-          "queryReplacement": "={{ $json.incident_id }}, {{ 'chat:' + $json.chat_id }}"
+          "queryReplacement": "={{ $json.incident_id }}, {{ 'chat:' + $json.chat_id }}, {{ $env.ACK_MAX_AGE_SEC || 3600 }}"
         }
       },
       "id": "b8e9196e-65cc-52ef-88f6-636083930a5a",
@@ -1477,7 +1465,7 @@
         3540,
         880
       ],
-      "notes": "credential: Postgres (drowning-ledger). acked_at IS NULL is the idempotency rule for the ACK.",
+      "notes": "credential: Postgres (drowning-ledger). acked_at IS NULL is the idempotency rule; the close reason distinguishes a late ACK, an ACK after a manual close, and a stale one.",
       "notesInFlow": false
     },
     {
@@ -1873,6 +1861,223 @@
         3760,
         1420
       ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c1a1",
+              "leftValue": "={{ $json.has_image }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "5c1e0a11-7d2b-4f6a-9a01-0b2c3d4e5f60",
+      "name": "Has image?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2440,
+        40
+      ],
+      "notes": "A payload without a frame must still alert: the text path sends the same words without a photo.",
+      "notesInFlow": false
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "4a850b9a",
+                    "leftValue": "={{ $env.CHANNEL || 'telegram' }}",
+                    "rightValue": "telegram",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "singleValue": true
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "telegram"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "ee4981fd",
+                    "leftValue": "={{ $env.CHANNEL || 'telegram' }}",
+                    "rightValue": "whatsapp",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "singleValue": true
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "whatsapp"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "ee4981fd",
+                    "leftValue": "={{ $env.CHANNEL || 'telegram' }}",
+                    "rightValue": "waha",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "singleValue": true
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "whatsapp"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra",
+          "renameFallbackOutput": "unmatched"
+        }
+      },
+      "id": "5c1e0a12-7d2b-4f6a-9a01-0b2c3d4e5f61",
+      "name": "Channel switch (text)",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3,
+      "position": [
+        2660,
+        220
+      ],
+      "notes": "Same interface, text-only variant, used when the payload carries no frame.",
+      "notesInFlow": false
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.lifeguard_chat }}",
+        "operation": "sendMessage",
+        "text": "={{ $json.caption }}",
+        "additionalFields": {
+          "appendAttribution": false
+        },
+        "replyMarkup": "inlineKeyboard",
+        "inlineKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "✅ I'm responding",
+                    "additionalFields": {
+                      "callback_data": "={{ $json.callback_data }}"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "id": "5c1e0a13-7d2b-4f6a-9a01-0b2c3d4e5f62",
+      "name": "Telegram: send alert (text)",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2880,
+        180
+      ],
+      "notes": "credential: Telegram (drowning-bot). The same caption and the same ACK button, without a photo.",
+      "notesInFlow": false,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.WAHA_BASE_URL }}/api/sendText",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ session: ($env.WAHA_SESSION || 'default'), chatId: ($json.lifeguard_chat.includes('@') ? $json.lifeguard_chat : $json.lifeguard_chat + '@c.us'), text: $json.caption + '\\n\\nAcknowledge: ' + $json.ack_link }) }}",
+        "options": {
+          "timeout": 15000,
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "5c1e0a14-7d2b-4f6a-9a01-0b2c3d4e5f63",
+      "name": "WAHA: send alert (text)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2880,
+        300
+      ],
+      "notes": "credential: WAHA API key (Header Auth). Text-only variant for a payload with no frame.",
+      "notesInFlow": false,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// The row a previous attempt lost. Built from the payload that arrived,\n// not from the dispatch nodes, which do not run on the duplicate path.\nconst d = $('Normalize incident').first().json;\nreturn [{ json: {\n  incident_id: d.incident_id,\n  opened_at: d.occurred_at,\n  status: 'OPEN',\n  severity: d.severity,\n  swimmer_id: d.swimmer ? d.swimmer.canonical_id : null,\n  state: d.state || '',\n  event_type: d.event_type,\n  location: d.zone || '',\n  run_id: d.run_id || '',\n  image_ref: d.has_image ? 'frame attached' : '',\n} }];"
+      },
+      "id": "5c1e0a15-7d2b-4f6a-9a01-0b2c3d4e5f64",
+      "name": "Sheet row: repair",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1780,
+        60
+      ],
+      "notes": "Builds exactly the sheet's columns for the repair path.",
+      "notesInFlow": false
     }
   ],
   "connections": {
@@ -1985,7 +2190,7 @@
       "main": [
         [
           {
-            "node": "Sheets: repair OPEN row",
+            "node": "Sheet row: repair",
             "type": "main",
             "index": 0
           }
@@ -2076,7 +2281,7 @@
       "main": [
         [
           {
-            "node": "Channel switch",
+            "node": "Has image?",
             "type": "main",
             "index": 0
           }
@@ -2597,6 +2802,75 @@
         [
           {
             "node": "Respond 200 summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has image?": {
+      "main": [
+        [
+          {
+            "node": "Channel switch",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Channel switch (text)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Channel switch (text)": {
+      "main": [
+        [
+          {
+            "node": "Telegram: send alert (text)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "WAHA: send alert (text)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Telegram: send alert (text)": {
+      "main": [
+        [
+          {
+            "node": "Alert delivered?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "WAHA: send alert (text)": {
+      "main": [
+        [
+          {
+            "node": "Alert delivered?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sheet row: repair": {
+      "main": [
+        [
+          {
+            "node": "Sheets: repair OPEN row",
             "type": "main",
             "index": 0
           }

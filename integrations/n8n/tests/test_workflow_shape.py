@@ -87,7 +87,12 @@ class WorkflowArtifactTestCase(unittest.TestCase):
             ("Ledger: upsert incident", "Decide dispatch"),
             ("Decide dispatch", "Needs an alert?"),
             ("Ledger: stamp dispatch", "Prepare alert media"),
-            ("Prepare alert media", "Channel switch"),
+            ("Prepare alert media", "Has image?"),
+            ("Has image?", "Channel switch"),
+            ("Has image?", "Channel switch (text)"),
+            ("Channel switch (text)", "Telegram: send alert (text)"),
+            ("Channel switch (text)", "WAHA: send alert (text)"),
+            ("Telegram: send alert (text)", "Alert delivered?"),
             ("Telegram: send alert", "Alert delivered?"),
             ("Alert delivered?", "Ledger: alert sent"),
             ("Ledger: alert sent", "Wait: escalation window"),
@@ -257,6 +262,59 @@ class WorkflowArtifactTestCase(unittest.TestCase):
                 continue
             self.assertIn(short, expected, short)
             self.assertEqual(node["typeVersion"], expected[short], node["name"])
+
+    # -- review fixes ------------------------------------------------------
+    def test_a_payload_without_a_frame_still_alerts(self) -> None:
+        """The photo node cannot send without binary, so there is a text path."""
+        self.assertIn("Has image?", self.by_name)
+        self.assertIn("Telegram: send alert (text)", self.by_name)
+        self.assertIn("WAHA: send alert (text)", self.by_name)
+        text_node = self.by_name["Telegram: send alert (text)"]["parameters"]
+        self.assertEqual(text_node["operation"], "sendMessage")
+        self.assertEqual(text_node["replyMarkup"], "inlineKeyboard",
+                         "the text alert must carry the same ACK button")
+        self.assertIn("inlineKeyboard", text_node)
+        self.assertIn("callback_data", json.dumps(text_node["inlineKeyboard"]))
+        # And the photo node is only reached when there is a frame.
+        photo_branch = [l["node"] for l in self.connections["Has image?"]["main"][0]]
+        text_branch = [l["node"] for l in self.connections["Has image?"]["main"][1]]
+        self.assertEqual(photo_branch, ["Channel switch"])
+        self.assertEqual(text_branch, ["Channel switch (text)"])
+
+    def test_no_sheets_node_uses_define_below_without_a_schema(self) -> None:
+        """n8n throws at run time for defineBelow with an empty schema."""
+        for name, node in self.by_name.items():
+            if not node["type"].endswith("googleSheets"):
+                continue
+            columns = node["parameters"].get("columns")
+            if not columns or columns.get("mappingMode") != "defineBelow":
+                continue
+            self.assertTrue(columns.get("schema"), f"{name} uses defineBelow with an empty schema")
+
+    def test_append_does_not_carry_matching_columns(self) -> None:
+        for name, node in self.by_name.items():
+            if not node["type"].endswith("googleSheets"):
+                continue
+            params = node["parameters"]
+            if params.get("operation") != "append":
+                continue
+            self.assertNotIn("matchingColumns", params["columns"],
+                             f"{name}: matchingColumns belongs to update/appendOrUpdate")
+
+    def test_every_update_names_the_column_to_match_on(self) -> None:
+        for name, node in self.by_name.items():
+            if not node["type"].endswith("googleSheets"):
+                continue
+            params = node["parameters"]
+            if params.get("operation") != "update":
+                continue
+            self.assertEqual(params["columns"].get("matchingColumns"), ["incident_id"], name)
+
+    def test_the_ack_claim_distinguishes_the_three_late_cases(self) -> None:
+        query = self.by_name["Ledger: claim ack"]["parameters"]["query"]
+        for reason in ("lifeguard_ack_late", "lifeguard_ack_after_manual_close", "lifeguard_ack_stale"):
+            self.assertIn(reason, query)
+        self.assertIn("ACK_MAX_AGE_SEC", json.dumps(self.by_name["Ledger: claim ack"]["parameters"]))
 
 
 if __name__ == "__main__":
