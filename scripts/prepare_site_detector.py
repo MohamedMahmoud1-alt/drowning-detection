@@ -29,11 +29,13 @@ MODEL = ROOT / "site" / "assets" / "model" / "best.onnx"
 ORT_DIR = ROOT / "site" / "assets" / "ort"
 WEIGHTS = ROOT / "weights" / "best.pt"
 
-ORT_VERSION = "1.17.3"
+ORT_VERSION = "1.22.0"
+# the webgpu build carries both the WebGPU and the WebAssembly execution
+# providers; the .jsep wasm binaries are the ones it loads
 ORT_FILES = [
-    "ort.min.js",
-    "ort-wasm-simd.wasm",
-    "ort-wasm-simd-threaded.wasm",
+    "ort.webgpu.min.js",
+    "ort-wasm-simd-threaded.jsep.wasm",
+    "ort-wasm-simd-threaded.jsep.mjs",
 ]
 CDN = "https://cdn.jsdelivr.net/npm/onnxruntime-web@{v}/dist/{name}"
 
