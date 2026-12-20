@@ -43,9 +43,11 @@ Derived:
 | `drown` | 1,491 / 11,592 = **12.9 %** | 1,491 / 3,399 = **43.9 %** |
 | `swim` | 2,549 / 6,425 = **39.7 %** | 2,549 / 10,608 = **24.0 %** |
 
-Two things follow. First, the detector is weak at this operating point: about seven in eight boxes it calls `drown` are wrong, and it misses more than half of the true drown boxes. Second, the dominant error is **background false positives** (4,703 boxes confidently called `drown` on background), which is the direct cost of running at `conf = 0.18` in the pipeline.
+These counts belong to the 10-epoch, 320 px baseline described above, validated at 640 px; they are not the result of a longer training schedule.
 
-That trade is deliberate. A missed swimmer is unrecoverable; a false box is filtered by the temporal layer, which requires a swimmer to *stay* classified as drowning, or to *stay* submerged, before anything escalates. But the trade only works because Stage 3 is doing real filtering — the detector alone is not usable.
+Two things follow. First, the detector is weak at this operating point: about seven in eight boxes it calls `drown` are wrong, and it misses more than half of the true drown boxes. Second, the largest error cell is true swim called `drown` (5,398 boxes), with background called `drown` next (4,703 boxes). The operating point matters here: this table comes from a validation pass at `conf = 0.25`, while the pipeline runs the detector at `conf = 0.18`. These counts say nothing about what the 0.18 threshold costs or buys; that would need the same validation pass run at both thresholds, which has not been done.
+
+The trade itself is deliberate: a missed swimmer is unrecoverable, while a false box can in principle be filtered by the temporal layer, which requires a swimmer to *stay* classified as drowning, or to *stay* submerged, before anything escalates. Whether that filtering actually removes this false-box load is design intent, not a measurement: no alarm of any severity fired on the benchmark clip, so the layer's benefit here has not been shown. What the matrix does establish is that the detector alone is not usable.
 
 ## Speed
 
