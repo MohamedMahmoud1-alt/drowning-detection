@@ -1,0 +1,112 @@
+# External-dataset training runs, GPU results
+
+What was actually trained on the cleaned external sets, on a Kaggle Tesla T4, with the committed splits, the committed config and the committed training script. Every number is on a held-out test split at conf 0.25 unless stated otherwise, and every table says which split it belongs to.
+
+Environment: Python 3.13, torch 2.11.0+cu130, ultralytics pinned to 8.4.250 (the version the script was smoke-tested with), imgsz 512, 40 epochs, batch 16, AdamW lr0 0.001, cosine, patience 12, mosaic 1.0 with close_mosaic 10, seed 0, deterministic. Model: `yolo26n.pt` from COCO unless a foreign checkpoint is named.
+
+## 1. In-domain results
+
+Each set trained and evaluated on its own audited split. Format: precision / recall / mAP@50 / mAP@50-95.
+
+| set | test images | drowning | swimming | out_of_water | overall mAP50 | mAP50-95 | wall clock |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| deeprescue | 1,676 | 0.623 / 0.612 / 0.519 / 0.275 | 0.888 / 0.541 / 0.552 / 0.228 | 0.000 / 0.000 / 0.000 / 0.000 | 0.357 | 0.168 | 38.6 min |
+| meepsn | 428 | 0.580 / 0.634 / 0.532 / 0.251 | 0.688 / 0.586 / 0.537 / 0.246 | — | 0.534 | 0.248 | 7.5 min |
+| merged | 2,104 | 0.661 / 0.576 / 0.524 / 0.275 | 0.752 / 0.591 / 0.556 / 0.228 | 0.000 / 0.000 / 0.000 / 0.000 | 0.360 | 0.168 | 45.5 min |
+| uddd | 673 | 1.000 / 0.532 / 0.535 / 0.381 | 0.693 / 1.000 / 0.764 / 0.631 | — | 0.766 | 0.562 | 13.9 min |
+
+`out_of_water` is 0.000 everywhere because it has 16 test boxes in deeprescue and 16 in merged. It is not a result and should not be quoted as one.
+
+Confusion matrices (rows predicted, columns true, last row and column are background):
+
+deeprescue, order `drowning, swimming, out_of_water, background`:
+```
+[[819, 178, 0, 483],
+ [ 12, 871, 0, 193],
+ [  0,   0, 0,   0],
+ [438, 476, 16,  0]]
+```
+meepsn, order `drowning, swimming, background`:
+```
+[[125,  45,  69],
+ [ 16, 285, 184],
+ [ 45, 141,   0]]
+```
+merged, order `drowning, swimming, out_of_water, background`:
+```
+[[883,  142,  0, 485],
+ [ 95, 1236,  0, 500],
+ [  0,    0,  0,   2],
+ [477,  618, 16,   0]]
+```
+uddd, order `swimming, struggling, drowning, background`:
+```
+[[231,   0, 103,  2],
+ [  0, 221,   0, 12],
+ [  0,   0, 118,  1],
+ [  0,   0,   0,  0]]
+```
+The uddd matrix is the one worth reading: of 221 drowning frames the model calls 118 drowning and 103 swimming, and it calls none of them background. Drowning is not confused with the scene, it is confused with ordinary swimming, which is exactly the failure the project's own detector has.
+
+## 2. The struggling class
+
+struggling: precision 0.998, recall 1.000, mAP@50 1.000, mAP@50-95 0.673, on 221 test boxes from 1,490 training boxes.
+
+That number is an artefact of what the class is, not a demonstration that struggling is recognised. UDDD's balanced subset is three contiguous recordings, and struggling is one continuous take with a distinctive posture. Our split cuts it into contiguous temporal blocks with a 60-frame buffer, which is the leak-free option available, but it still means the test blocks are the same take, the same swimmer and the same camera as the training blocks. So mAP@50 1.000 means "these frames are separable from swimming frames of the same recordings". It does not mean "struggling is detected in a new pool". It is also why the published 4,488/1,125 split, which cuts inside the takes with 522 near-duplicate pairs across it, produces higher numbers than ours.
+
+## 3. Transfer to the project's own footage
+
+Two separate rows, because they answer different questions.
+
+Row A, full frames: the uddd model, zero-shot, on the project's own 6,699-image validation split at imgsz 512, its boxes relabelled by class name (project `swim` to `swimming`, project `drown` to `drowning`).
+
+| class | precision | recall | mAP50 | mAP50-95 |
+| --- | --- | --- | --- | --- |
+| swimming | 0.183 | 0.014 | 0.012 | 0.008 |
+| drowning | — | — | — | — |
+
+Overall mAP50 0.006. The confusion matrix says why: 10,457 of 10,608 swim boxes and 3,323 of 3,399 drown boxes are predicted as background, and 4 drown boxes are predicted in the whole split.
+
+Row B, crop to crop, the apples-to-apples row: UDDD rebuilt as 224 px per-swimmer crops with 30 % padding (the shape of the project's own inputs), yolo26n trained on those crops at imgsz 224 for 40 epochs, then evaluated zero-shot on the project's 6,699 validation crops.
+
+| evaluation | swimming | struggling | drowning | overall mAP50 |
+| --- | --- | --- | --- | --- |
+| the crop model on UDDD's own crop test set | 0.878 / 0.983 / 0.990 / 0.949 | 1.000 / 1.000 / 1.000 / 1.000 | 1.000 / 0.544 / 0.663 / 0.663 | not recorded |
+| the same model on the project's crops | 0.000 / 0.000 / 0.000 / 0.000 | 0.000 / 0.000 / 0.000 / 0.000 | — | 0.000 |
+
+Its confusion matrix on the project's crops: 10,608 of 10,608 swim boxes and 3,394 of 3,399 drown boxes predicted as background.
+
+So the collapse is not a framing mismatch. Matching the crop shape, the crop size and the resolution brought the model's own test set up to mAP50 0.990 for swimming and 0.663 for drowning, and changed nothing on the project's footage. The gap is in the footage itself. Which property of it does the damage, resolution and sharpness, water colour and turbidity, camera height and angle, or the pose inside the crop, is not separable from these two runs.
+
+## 4. Foreign checkpoints
+
+Zero-shot on the uddd test split restricted to swimming and drowning images (452 of 673; struggling has no destination in any foreign head, so it is unmeasurable zero-shot), class indices mapped by name, conf 0.25.
+
+| checkpoint | licence | params | drowning P / R / mAP50 / mAP50-95 | swimming P / R / mAP50 | overall mAP50 |
+| --- | --- | --- | --- | --- | --- |
+| yolo8s_drowning_detect | AGPL-3.0 | 11.1 M | 0.976 / 0.543 / 0.545 / 0.334 | 0.016 / 0.017 / 0.000 | 0.272 |
+| H20Saver best.pt | none declared | 56.9 M (YOLO11x) | 0.191 / 0.036 / 0.021 / 0.011 | — | 0.162 |
+| INO-YOLO.pt | MIT | 1.4 M | did not load in this environment (`GhostC3k2`, `LAE`, `Bi_FPN` are not in stock ultralytics; registering them from its repo got the loader further but not through) | | |
+
+Fine-tuned on uddd with the head reinitialised to UDDD's three classes, same config, same split:
+
+| starting point | swimming | struggling | drowning | overall mAP50 | mAP50-95 | wall clock |
+| --- | --- | --- | --- | --- | --- | --- |
+| yolo26n from COCO (control) | 0.693 / 1.000 / 0.764 / 0.631 | 0.998 / 1.000 / 1.000 / 0.673 | 1.000 / 0.532 / 0.535 / 0.381 | 0.766 | 0.562 | 13.7 min |
+| yolo8s drowning checkpoint | 0.750 / 1.000 / 0.975 / 0.860 | 0.978 / 1.000 / 0.998 / 0.719 | 1.000 / 0.815 / 0.812 / 0.535 | 0.928 | 0.705 | 25.8 min |
+| H20Saver (YOLO11x) | running at the time of writing | | | | | |
+| INO-YOLO | fine-tune could not start: its custom modules do not import in the training subprocess | | | | | |
+
+Delta of the yolo8s start over the COCO control, per class, mAP@50: drowning +0.277, swimming +0.211, struggling −0.002, overall +0.162.
+
+Two things must travel with that delta. First, struggling is flat across starting points (−0.002), which is what should be expected: no foreign checkpoint carries a struggling head, so its output is randomly initialised in every fine-tune and the number measures UDDD's labels, not transfer. Second, yolo8s has 11.1 M parameters against yolo26n's 2.6 M, so part of the gain is model capacity rather than the drowning pretraining; separating the two would need the same architecture with and without the pretrained start, which was not run.
+
+## 5. What none of this proves
+
+- Every in-domain number is on the dataset's own test split. None of them is evidence about the project's pool footage; the two transfer rows are, and both collapse.
+- UDDD results measure unseen moments of the same three takes, same swimmers, same pool, same cameras. They are not transfer to a new pool.
+- The struggling class is a per-swimmer behaviour label on single-swimmer frames. None of these per-class numbers is multi-person detection.
+- Validation sets are small where the class is small: 16 out_of_water boxes, 221 struggling boxes, 428 meepsn test images.
+- Single seed per configuration, no hyperparameter search, one GPU, one session.
+- No alarm-level precision, recall or false-alarm rate is measured anywhere here. These are clip or frame classifications, not decisions the deployed pipeline would make.
+- Weights of the foreign checkpoints are not committed: one has no licence and one is AGPL-3.0. They are reproduced from the URLs in `reports/checkpoints.md`.
