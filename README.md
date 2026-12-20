@@ -89,9 +89,11 @@ The full design, thresholds and event catalogue are in [`docs/ARCHITECTURE.md`](
 │   ├── realtime_pipeline.py      Stages 1-3 wired together: capture, inference, tracking, HUD
 │   ├── drowning_analysis.py      Stage 4: VideoMAE behaviour model (inference + training CLI)
 │   ├── alerts.py                 Optional Telegram phone alerts for critical/warning events
+│   ├── derive_submersion_events.py  Derives frame-level events from the per-frame boxes
 │   └── run_demo.py               Command-line demo: video in, annotated video + JSON report out
 ├── configs/
-│   └── pool_bytetrack.yaml       ByteTrack settings tuned for pool scenes
+│   ├── pool_bytetrack.yaml       ByteTrack settings tuned for pool scenes
+│   └── submersion_events.yaml    Every parameter the event derivation uses
 ├── notebooks/
 │   └── computer-vision.ipynb     Colab that builds, runs and benchmarks the pipeline
 ├── weights/
@@ -102,11 +104,14 @@ The full design, thresholds and event catalogue are in [`docs/ARCHITECTURE.md`](
 │   ├── realtime_telemetry_test_pool.csv Per-frame latency and swimmer counts
 │   ├── model_summary.json        Checkpoint metadata (classes, parameters, training args)
 │   └── figures/                  Confusion matrix, PR/F1 curves, benchmark plot, val batches
+├── labels/
+│   └── derived/                  Event intervals derived from the boxes (not hand labels)
 ├── docs/
 │   ├── ARCHITECTURE.md           Design, thresholds, event catalogue
 │   ├── EVALUATION.md             How good the model actually is, measured and unpacked
 │   ├── DATA.md                   Dataset, labels and how to obtain them
-│   └── IMPROVEMENTS.md           What to fix next, ordered by impact
+│   ├── IMPROVEMENTS.md           What to fix next, ordered by impact
+│   └── EVENT_ANNOTATION.md       Derived submersion events, and what the visual audit found
 ├── site/
 │   ├── index.html                Project page: results, figures, demo clip
 │   └── assets/                   Demo clip, frames and the figures the page shows

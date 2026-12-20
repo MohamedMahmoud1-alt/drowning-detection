@@ -1,0 +1,67 @@
+# Derived frame-level submersion events.
+#
+# Input is the per-frame YOLO box corpus (one .txt per frame, `class cx cy w h`
+# normalised). Everything below is a knob the derivation depends on; change a value
+# here and re-run `python src/derive_submersion_events.py` to regenerate
+# labels/derived/submersion_events.json. Frame counts assume 30 fps.
+
+input:
+  labels_dir: yolo_labels            # flat directory of per-frame .txt label files
+  dataset_root: yolo_dataset         # used only for the train/val/test assignment
+  fps: 30.0
+
+tracking:
+  iou_match: 0.25                    # IoU needed to continue a track
+  max_gap_frames: 45                 # 1.5 s of association memory before a track closes
+  resurface_max_gap_frames: 300      # 10 s: longest absence a track can be stitched across
+  resurface_radius_diag: 1.2         # re-link radius, in box diagonals, from the lost box
+  min_track_frames: 15               # 0.5 s: matches SubmersionConfig.min_valid_track_sec
+  min_track_boxes: 10
+
+cues:
+  disappearance:
+    enabled: true
+    min_missing_frames: 15           # 0.5 s of absence before it counts
+    min_peer_tracks: 1               # other swimmers must still be detected
+    peer_persist_frames: 15          # ...within this window after the box vanishes
+    border_margin_ratio: 0.025       # last box this close to the frame edge = walked out
+    occlusion_iou: 0.20              # another box this much on top = occluded, not under
+    occlusion_grace_frames: 45
+    min_frames_before_onset: 30      # 1 s of track history before its loss counts
+    terminal_gap_tail_guard_frames: 30  # absence starting in the last second of a clip is dropped
+
+  area_collapse:
+    enabled: true
+    window_frames: 45                # 1.5 s of own history for the median
+    min_history_frames: 15
+    collapse_ratio: 0.45             # box area below 45% of its recent median
+    min_collapse_frames: 10
+    apply_border_guard: true         # a box shrinking at the frame edge is somebody leaving
+    border_margin_ratio: 0.025
+
+  translation_stop:
+    enabled: true
+    window_frames: 30                # 1 s window for the centre-displacement test
+    min_history_frames: 15
+    stop_speed_ratio: 0.005          # centre motion per frame, in box diagonals
+    min_still_frames: 45             # 1.5 s of standing still
+    apply_border_guard: true
+    border_margin_ratio: 0.025
+
+  merge_gap_frames: 10               # cues this close together become one event
+  min_event_frames: 15               # 0.5 s minimum event
+
+class_prior:
+  window_frames: 60                  # 2 s of the track before onset
+  drown_prior_min: 0.35              # matches SubmersionConfig.drown_prior_thresh
+
+class_events:
+  enabled: true
+  bridge_gap_frames: 10            # bridge a short box gap inside one drown stretch
+  min_event_frames: 15             # 0.5 s minimum
+
+output:
+  events_json: labels/derived/submersion_events.json
+  class_events_json: labels/derived/drown_class_intervals.json
+  summary_json: results/derived_event_summary.json
+  split_map_json: labels/derived/video_split.json
