@@ -125,7 +125,11 @@ def point_in_polygon(px: float, py: float, polygon: Sequence[Tuple[float, float]
     for i in range(n):
         xi, yi = polygon[i]
         xj, yj = polygon[j]
-        if ((yi > py) != (yj > py)) and (px < (xj - xi) * (py - yi) / max(abs(yj - yi), 1e-9) + xi):
+        # Ray cast towards +x. The denominator must keep its sign: an edge that
+        # runs upward (yj < yi) crosses the ray on the other side of the edge, and
+        # taking abs() mirrors the intersection point about xi. The guard on the
+        # next line already guarantees yj != yi, so the division is safe.
+        if ((yi > py) != (yj > py)) and (px < (xj - xi) * (py - yi) / (yj - yi) + xi):
             inside = not inside
         j = i
     return inside
