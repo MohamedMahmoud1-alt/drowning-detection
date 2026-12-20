@@ -91,7 +91,7 @@ Hand-built window-level features from the boxes (mean speed, submersion ratio, t
 
 Strongest logistic-regression coefficients: area change −1.224, aspect-ratio mean −0.748, straightness +0.692, vertical position mean −0.526. Both models sit below or near the 0.704 majority baseline on accuracy while reaching high recall, i.e. they too are drown-biased rather than discriminative.
 
-## 8. Box dynamics and change points
+## 8. Arm 1: box dynamics and change points
 
 Self-supervised event timing, no new labels: per-frame box features (area, aspect ratio, centroid, centroid speed, crop frame-to-frame change) and, for each clip, the best two-segment split of each series. 734 clips, 320 drown / 414 swim, 49 source videos.
 
@@ -132,6 +132,34 @@ Multivariate, 5-fold cross-validation grouped by source video, 60 label permutat
 | both | 0.735 | 0.681 | 0.564 | 0.016 |
 
 The change-point family adds nothing on top of the aggregates. What separates is dispersion, not timing: drowning clips have a more variable box shape, a more variable and slower centroid track, and a less straight path. Each change-point strength was also compared against the same statistic after shuffling frames within the clip, and the excess carries the same weak signal as the raw value (crop-change excess AUC 0.619), so the temporal structure is real but small.
+
+What this does not prove: these features come from the same 49 videos, so scene, camera and lighting are shared within a class more often than chance, and every AUC above is measured on 734 windows from those videos rather than on new footage.
+
+## 9. Arm 2: multiple-instance learning with attention pooling
+
+Bag = one 48-frame clip, instances = three 16-frame sub-windows (frames 0-15, 16-31, 32-47), bag label = the clip label. The encoder is a frozen `r3d_18` (Kinetics-400) and only the attention head was trained, on cached instance features. Same 732 clips and the same video-grouped split as section 8: val 162 clips, 49 drown / 113 swim, majority baseline 0.6975.
+
+| Condition | accuracy | precision | recall | F2 | TP / FP / FN / TN |
+| --- | --- | --- | --- | --- | --- |
+| normal frame order | 0.7037 | 0.5057 | 0.898 | 0.7774 | 44 / 43 / 5 / 70 |
+| frames shuffled inside each instance | 0.5926 | 0.4175 | 0.8776 | 0.7191 | 43 / 60 / 6 / 53 |
+
+McNemar on val: 29 clips right only when ordered, 11 right only when shuffled, p 0.0064. Frame order carries information here too, in the same direction as section 5 and weaker than it (0.7778 against 0.6728 there, p 0.0005).
+
+Attention behaviour, which is the question this arm exists to answer:
+
+| Measure | normal order | shuffled |
+| --- | --- | --- |
+| mean attention entropy (1.099 is uniform over three instances) | 0.999 | 0.259 |
+| clips within 5 % of uniform | 48.5 % | 1.0 % |
+| argmax split across the three instances | 259 / 207 / 266 | 248 / 234 / 250 |
+| mean attention std | 0.126 | 0.409 |
+
+With real frame order the attention is essentially uniform: it spreads the weight across the three instances and classifies on their average instead of selecting one. With shuffled frames it becomes sharply peaked, the signature of a shortcut, and the model memorizes rather than generalizes (accuracy 0.877 on the training clips against 0.593 on val). Attention entropy for drown clips (0.992) and swim clips (1.040) is indistinguishable.
+
+The cross-check against section 8 therefore cannot be made in the intended direction: there is no attention concentration to compare with change points, and section 8 found no change-point position signal to compare it against. Both arms agree that nothing in these clips marks a moment where the behaviour changes.
+
+What this does not prove: the encoder was frozen, so this shows that pretrained spatiotemporal features plus attention do not localize the event, not that a fine-tuned MIL model could not. Three instances per clip is also coarse, since a drowning event shorter than 16 frames is diluted by two other instances. And the clip-level accuracy is 0.006 above the majority baseline with 43 of 113 swim clips labelled drowning, which is not usable.
 
 ## What none of this proves
 
