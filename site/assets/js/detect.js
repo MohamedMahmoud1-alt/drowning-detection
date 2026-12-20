@@ -7,14 +7,20 @@ window.NAJA = window.NAJA || {};
   'use strict';
 
   var ORT_DIR = 'assets/ort/';
+  /* the webgpu build carries both the WebGPU and the WebAssembly execution
+     providers, so one script serves every backend choice */
+  var ORT_SCRIPT = 'ort.webgpu.min.js';
   var MODEL_URL = 'assets/model/best.onnx';
   var SIZE = 640;           // the input size the pipeline ran at
+  var GPU_FIRST_MS = 4000;  // a GPU that cannot finish one frame in this long is not usable here
   var CONF = 0.25;          // the threshold the reported metrics were measured at
   var IOU = 0.45;
   var NAMES = ['swim', 'drown'];
 
   var DET = N.DET = {
     state: 'off',           // off | loading | running | error | unavailable
+    pref: 'auto',           // auto | cpu | gpu  (what the visitor asked for)
+    backend: '',            // webgpu | wasm    (what actually ran)
     fps: 0,
     ms: 0,
     frames: 0,
@@ -41,6 +47,39 @@ window.NAJA = window.NAJA || {};
     });
   }
 
+  function createWasm() {
+    var opts = { executionProviders: ['wasm'], graphOptimizationLevel: 'all' };
+    return ort.InferenceSession.create(MODEL_URL, opts).catch(function (err) {
+      /* a threaded build can fail where the page is not cross-origin isolated
+         or the device cannot spawn workers: fall back to one thread rather
+         than losing the detector */
+      if (ort.env.wasm.numThreads <= 1) throw err;
+      ort.env.wasm.numThreads = 1;
+      return ort.InferenceSession.create(MODEL_URL, opts);
+    }).then(function (s) {
+      DET.backend = 'wasm';
+      return s;
+    });
+  }
+
+  /* Resolves with a WebGPU session, or null if WebGPU is not usable here for
+     any reason. Never rejects: the caller decides what a null means. */
+  function createGpu() {
+    return Promise.resolve().then(function () {
+      if (typeof navigator === 'undefined' || !navigator.gpu || !navigator.gpu.requestAdapter) return null;
+      return navigator.gpu.requestAdapter().then(function (adapter) {
+        if (!adapter) return null;
+        return ort.InferenceSession.create(MODEL_URL, {
+          executionProviders: ['webgpu'],
+          graphOptimizationLevel: 'all'
+        }).then(function (s) {
+          DET.backend = 'webgpu';
+          return s;
+        }).catch(function () { return null; });
+      }).catch(function () { return null; });
+    }).catch(function () { return null; });
+  }
+
   DET.load = function () {
     if (session) return Promise.resolve(session);
     if (loading) return loading;
@@ -49,33 +88,42 @@ window.NAJA = window.NAJA || {};
         DET.state = 'unavailable'; DET.error = 'nowasm';
         return Promise.reject(new Error('nowasm'));
       }
-      return loadScript(ORT_DIR + 'ort.min.js').then(function () {
+      return loadScript(ORT_DIR + ORT_SCRIPT).then(function () {
         ort = window.ort;
         if (!ort || !ort.InferenceSession) throw new Error('noort');
-        ort.env.wasm.wasmPaths = ORT_DIR;
+        /* 1.19+ resolves the wasm loader as a module, so this must be absolute */
+        ort.env.wasm.wasmPaths = new URL(ORT_DIR, document.baseURI).href;
         var threads = (typeof SharedArrayBuffer !== 'undefined' && self.crossOriginIsolated)
           ? Math.max(1, Math.min(4, navigator.hardwareConcurrency || 1)) : 1;
         ort.env.wasm.numThreads = threads;
         ort.env.wasm.simd = true;
-        var opts = { executionProviders: ['wasm'], graphOptimizationLevel: 'all' };
-        return ort.InferenceSession.create(MODEL_URL, opts).catch(function (err) {
-          /* a threaded build can fail where the page is not cross-origin isolated
-             or the device cannot spawn workers: fall back to one thread rather
-             than losing the detector */
-          if (ort.env.wasm.numThreads <= 1) throw err;
-          ort.env.wasm.numThreads = 1;
-          return ort.InferenceSession.create(MODEL_URL, opts);
+        DET.backend = '';
+        if (DET.pref === 'cpu') return createWasm();
+        return createGpu().then(function (gpuSession) {
+          if (gpuSession) return gpuSession;
+          /* GPU pinned by the visitor: do not quietly run on the CPU instead */
+          if (DET.pref === 'gpu') throw new Error('nogpu');
+          return createWasm();
         });
       }).then(function (s) {
         session = s;
         return s;
       }).catch(function (e) {
         DET.state = 'error';
-        DET.error = (e && e.message === 'nowasm') ? 'nowasm' : 'load';
+        DET.backend = '';
+        DET.error = (e && (e.message === 'nowasm' || e.message === 'nogpu')) ? e.message : 'load';
         throw e;
       });
     })();
     return loading;
+  };
+
+  /* Switching backend drops the loaded session; the next start rebuilds it. */
+  DET.setBackend = function (pref) {
+    if (pref !== 'auto' && pref !== 'cpu' && pref !== 'gpu') return;
+    if (DET.pref === pref) return;
+    DET.pref = pref;
+    session = null; loading = null;
   };
 
   function letterbox(video) {
@@ -209,6 +257,33 @@ window.NAJA = window.NAJA || {};
     });
   }
 
+  /* One inference, with a single rescue when the GPU provider fails or stalls.
+     A WebGPU session can be created and still never finish a frame on a given
+     device, so the first GPU frame is on a clock: past it, Auto drops to the
+     CPU and says so, and a pinned GPU reports the failure instead of hanging. */
+  var gpuRescued = false;
+  function runOnce(meta) {
+    var feeds = { images: tensorFrom(meta) };
+    var run = session.run(feeds);
+    if (DET.backend === 'webgpu' && DET.frames === 0) {
+      run = Promise.race([run, new Promise(function (_, rej) {
+        setTimeout(function () { rej(new Error('gpu-timeout')); }, GPU_FIRST_MS);
+      })]);
+    }
+    return run.catch(function (err) {
+      if (DET.backend !== 'webgpu' || DET.pref === 'gpu' || gpuRescued) {
+        if (DET.backend === 'webgpu' && DET.pref === 'gpu') DET.error = 'gpufail';
+        throw err;
+      }
+      gpuRescued = true;
+      return createWasm().then(function (s) {
+        session = s;
+        if (target && target.onStatus) target.onStatus('app.det.st.gpufellback');
+        return session.run({ images: tensorFrom(meta) });
+      });
+    });
+  }
+
   function tick() {
     if (!target) return;
     raf = requestAnimationFrame(tick);
@@ -220,7 +295,7 @@ window.NAJA = window.NAJA || {};
     busy = true;
     var meta = letterbox(v);
     var t0 = performance.now();
-    session.run({ images: tensorFrom(meta) }).then(function (res) {
+    runOnce(meta).then(function (res) {
       var out = res[session.outputNames[0]];
       var boxes = decode(out, meta);
       draw(boxes, v, target.canvas);
@@ -246,6 +321,7 @@ window.NAJA = window.NAJA || {};
   }
 
   DET.start = function (opts) {
+    gpuRescued = false;
     target = opts;
     DET.state = 'loading';
     DET.error = '';

@@ -648,6 +648,21 @@
       el.textContent = on ? T(key) : o.text;
     });
   }
+  /* The honesty copy names the backend that is actually running: the recorded
+     run was PyTorch on a T4, this is the same weights through WebGPU or WASM. */
+  function setBackendCopy(kind, backend) {
+    var gpu = backend === 'webgpu';
+    ['honest', 'gap'].forEach(function (what) {
+      var el = $('[data-det-' + what + '="' + kind + '"]');
+      if (!el) return;
+      var base = el.getAttribute('data-ar-key-base') || el.getAttribute('data-ar-key');
+      if (!base) return;
+      if (!el.getAttribute('data-ar-key-base')) el.setAttribute('data-ar-key-base', base);
+      var key = gpu ? base + '.gpu' : base;
+      el.setAttribute('data-ar-key', key);
+      el.textContent = T(key);
+    });
+  }
   function detEls(kind) {
     return {
       video: kind === 'clip' ? clipVideo : camVideo,
@@ -688,14 +703,20 @@
       video: e.video,
       canvas: e.canvas,
       onStats: function (d) {
+        if (d.backend && d.backend !== detLast[kind].backend) {
+          detLast[kind].backend = d.backend;
+          setBackendCopy(kind, d.backend);
+        }
         if (e.chip) {
           e.chip.hidden = false;
-          e.chip.textContent = d.fps.toFixed(1) + ' fps \u00b7 ' + d.ms.toFixed(0) + ' ms \u00b7 ' + d.dets + ' ' + T('app.det.boxes');
+          e.chip.textContent = (d.backend ? d.backend + ' \u00b7 ' : '') + d.fps.toFixed(1) + ' fps \u00b7 ' + d.ms.toFixed(0) + ' ms \u00b7 ' + d.dets + ' ' + T('app.det.boxes');
         }
         if (detLast[kind].key === 'app.det.st.loading') detStatus(kind, '', false);
       },
+      onStatus: function (key) { detStatus(kind, key, false); },
       onError: function (code) {
         if (code === 'slow') detStatus(kind, 'app.det.st.slow', false);
+        else if (N.DET && N.DET.error === 'gpufail') detStatus(kind, 'app.det.st.gpufail', true);
         else detStatus(kind, 'app.det.st.run', true);
       }
     }).catch(function () {
@@ -703,7 +724,9 @@
       if (e.canvas) e.canvas.hidden = true;
       detLast[kind].on = false;
       setDetCopy(kind, false);
-      detStatus(kind, code === 'nowasm' ? 'app.det.st.nowasm' : 'app.det.st.err', true);
+      detStatus(kind, code === 'nowasm' ? 'app.det.st.nowasm'
+        : code === 'nogpu' ? 'app.det.st.nogpu'
+        : 'app.det.st.err', true);
       var t = $('[data-det-toggle="' + kind + '"]');
       if (t) t.checked = false;
     });
@@ -716,8 +739,47 @@
     });
   });
 
+  /* ---------------- backend choice: auto | cpu | gpu ---------------- */
+  var BE_KEY = 'naja-det-backend';
+  function beButtons() {
+    return Array.prototype.slice.call(document.querySelectorAll('[data-be]'));
+  }
+  function beRender() {
+    var pref = (N.DET && N.DET.pref) || 'auto';
+    beButtons().forEach(function (b) {
+      b.setAttribute('aria-pressed', b.getAttribute('data-be') === pref ? 'true' : 'false');
+    });
+  }
+  function beApply(pref, persist) {
+    if (!N.DET) return;
+    var was = N.DET.pref;
+    N.DET.setBackend(pref);
+    beRender();
+    if (persist) { try { localStorage.setItem(BE_KEY, pref); } catch (e) {} }
+    if (was === pref) return;
+    /* restart whatever is running so the new backend takes effect */
+    ['clip', 'camera'].forEach(function (kind) {
+      var t = $('[data-det-toggle="' + kind + '"]');
+      if (t && t.checked) { detOff(kind); t.checked = true; detOn(kind); }
+    });
+  }
+  beButtons().forEach(function (b) {
+    b.addEventListener('click', function () { beApply(b.getAttribute('data-be'), true); });
+  });
+
   /* ---------------- boot ---------------- */
   function init() {
+    if (N.DET) {
+      var storedBe = '';
+      try { storedBe = localStorage.getItem(BE_KEY) || ''; } catch (e) {}
+      if (storedBe === 'cpu' || storedBe === 'gpu' || storedBe === 'auto') N.DET.pref = storedBe;
+    }
+    beRender();
+    /* GPU pinned on a browser without WebGPU: say it before the visitor tries */
+    if (N.DET && N.DET.pref === 'gpu' && !(navigator.gpu && navigator.gpu.requestAdapter)) {
+      detStatus('clip', 'app.det.st.nogpu', true);
+      detStatus('camera', 'app.det.st.nogpu', true);
+    }
     var qm = /[?&]mode=(replay|clip|camera)/.exec(location.search);
     setMode(qm ? qm[1] : 'replay');
     setCamEmpty(clipVideo, true);

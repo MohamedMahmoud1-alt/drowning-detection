@@ -701,6 +701,11 @@ html[lang="ar"] .small{font-family:var(--font-ar);font-size:13px}
 /* ---------- in-browser detector ---------- */
 .detbar-wrap{padding:11px 14px;border-bottom:1px solid var(--line);background:var(--surface)}
 .detbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.det-backend{display:inline-flex;align-items:center;gap:2px;padding:2px;border:1px solid var(--line-2);border-radius:999px;background:var(--surface-2)}
+.det-backend button{appearance:none;border:0;background:none;color:var(--ink-3);font:inherit;font-size:11.5px;line-height:1;padding:5px 9px;border-radius:999px;cursor:pointer}
+.det-backend button:hover{color:var(--ink)}
+.det-backend button[aria-pressed="true"]{background:var(--surface);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.1)}
+[data-theme="dark"] .det-backend button[aria-pressed="true"]{background:var(--surface-2);box-shadow:none;border:1px solid var(--line-2)}
 .switch{display:inline-flex;align-items:center;gap:9px;cursor:pointer;font-size:12.5px;color:var(--ink);user-select:none}
 .switch input{position:absolute;opacity:0;width:0;height:0}
 .switch .track{
