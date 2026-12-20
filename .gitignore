@@ -32,3 +32,8 @@ outputs/
 .DS_Store
 .vscode/
 .idea/
+
+# Local secrets (Telegram bot token and chat id)
+.env
+.env.*
+!.env.example

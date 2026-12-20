@@ -28,7 +28,7 @@ SRC_DIR = Path(__file__).resolve().parent
 REPO_ROOT = SRC_DIR.parent
 sys.path.insert(0, str(SRC_DIR))
 
-from realtime_pipeline import RealtimeDrowningPipeline  # noqa: E402
+from realtime_pipeline import RealtimeDrowningPipeline, TelegramAlerter  # noqa: E402
 
 DEFAULT_TRACKER = REPO_ROOT / "configs" / "pool_bytetrack.yaml"
 
@@ -63,9 +63,20 @@ def main() -> int:
     ap.add_argument("--max-frames", type=int, default=0, help="stop after N frames (0 = whole source)")
     ap.add_argument("--realtime", action="store_true", help="pace a file source to its native FPS")
     ap.add_argument("--display", action="store_true", help="show the annotated stream in a window")
+    ap.add_argument("--no-alerts", action="store_true", help="disable Telegram phone alerts even if the env vars are set")
     args = ap.parse_args()
 
     source: Union[int, str] = int(args.source) if args.source.isdigit() else args.source
+
+    # Telegram alerts read their settings from the environment and are a no-op when
+    # TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID are unset. See src/alerts.py.
+    if args.no_alerts or TelegramAlerter is None:
+        notifier = TelegramAlerter.disabled() if TelegramAlerter is not None else None
+    else:
+        notifier = TelegramAlerter.from_env()
+    alerts_on = bool(notifier is not None and notifier.enabled)
+    print(f"Telegram alerts: {'on' if alerts_on else 'off'}"
+          + (f" (level: {notifier.config.min_level})" if alerts_on else ""))
 
     pipeline = RealtimeDrowningPipeline(
         weights_path=args.weights,
@@ -76,6 +87,7 @@ def main() -> int:
         auto_detect_water_roi=args.auto_roi,
         draw_water_roi=bool(args.roi or args.auto_roi),
         behavior_model_path=args.behavior_model,
+        notifier=notifier,
     )
 
     writer = None
@@ -127,6 +139,8 @@ def main() -> int:
             writer.release()
         if args.display:
             cv2.destroyAllWindows()
+        if notifier is not None:
+            notifier.close()
 
     elapsed = time.perf_counter() - started
     latencies = [t["latency_ms"] for t in telemetry]
@@ -137,6 +151,7 @@ def main() -> int:
         "p95_latency_ms": round(sorted(latencies)[int(0.95 * (len(latencies) - 1))], 2) if latencies else 0.0,
         "mean_throughput_fps": round(len(telemetry) / elapsed, 1) if elapsed > 0 else 0.0,
         "total_events": len(events),
+        "telegram_alerts": "on" if alerts_on else "off",
         "events": events,
         "swimmers": detector.build_summary() if detector is not None else {},
     }

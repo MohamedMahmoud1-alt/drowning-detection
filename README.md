@@ -60,7 +60,7 @@ video / RTSP / camera
 │                           │  surface-distress timers · risk score · events
 └───────────┬───────────────┘
             ▼
-     HUD overlay + alert callbacks + JSON report
+     HUD overlay + alert callbacks + Telegram alerts + JSON report
             ▲
 ┌───────────┴───────────────┐
 │ Stage 4 · Behaviour (opt.)│  VideoMAE clip model → P(threat) per swimmer
@@ -88,6 +88,7 @@ The full design, thresholds and event catalogue are in [`docs/ARCHITECTURE.md`](
 │   ├── submersion_detector.py    Stage 3: canonical IDs, state machine, risk score, events
 │   ├── realtime_pipeline.py      Stages 1-3 wired together: capture, inference, tracking, HUD
 │   ├── drowning_analysis.py      Stage 4: VideoMAE behaviour model (inference + training CLI)
+│   ├── alerts.py                 Optional Telegram phone alerts for critical/warning events
 │   └── run_demo.py               Command-line demo: video in, annotated video + JSON report out
 ├── configs/
 │   └── pool_bytetrack.yaml       ByteTrack settings tuned for pool scenes
@@ -116,7 +117,17 @@ python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
+Phone alerts are optional and off by default. To have critical events reach a phone through Telegram, set these before running (see [Telegram alerts](#telegram-alerts)):
 
+```bash
+export TELEGRAM_BOT_TOKEN=...          # from @BotFather
+export TELEGRAM_CHAT_ID=...            # the chat that receives the alerts
+export TELEGRAM_ALERT_LEVEL=critical   # or "warning" to also send warnings
+export TELEGRAM_ALERT_COOLDOWN_SEC=60  # per swimmer and event type
+export TELEGRAM_ALERT_MAX_PER_MIN=10   # global cap on messages
+export TELEGRAM_ALERT_TIMEOUT_SEC=10   # HTTP timeout per attempt
+export TELEGRAM_ALERT_RETRIES=3        # attempts per message, with backoff
+```
 
 Put the weights and a video somewhere outside the repository (see [Data and weights](#data-and-weights)) and run:
 
@@ -128,7 +139,7 @@ python src/run_demo.py \
   --report  outputs/demo_report.json
 ```
 
-Add `--display` to watch the annotated stream in a window, or pass a camera index / RTSP URL as `--source`. Add `--behavior-model /path/to/videomae_dir` to enable Stage 4.
+Add `--display` to watch the annotated stream in a window, or pass a camera index / RTSP URL as `--source`. Add `--behavior-model /path/to/videomae_dir` to enable Stage 4, or `--no-alerts` to silence Telegram alerts for a run.
 
 From Python:
 
@@ -140,6 +151,46 @@ for packet in pipe.stream(source="pool_clip.mp4", on_alert=lambda ev: print(ev["
     frame = packet["annotated_frame"]     # BGR frame with the HUD drawn
     states = packet["states"]             # per-swimmer status, timers, risk score
 ```
+
+## Telegram alerts
+
+`src/alerts.py` turns the event stream from Stage 3 into messages on a phone. It is wired into the pipeline's event path, so every event the pipeline emits is offered to it, and only the ones that matter are sent:
+
+| Event | Level | Sent when `TELEGRAM_ALERT_LEVEL` is |
+| --- | --- | --- |
+| `CRITICAL_DROWNING_ALARM`, `SURFACE_DROWNING_CRITICAL`, `BEHAVIOR_THREAT_CRITICAL` | critical | `critical` or `warning` |
+| `SUBMERSION_WARNING`, `SURFACE_DROWNING_WARNING`, `BEHAVIOR_THREAT_WARNING` | warning | `warning` only |
+| `SUBMERSION_START`, `SURFACED_RECOVERY`, `BOUNDARY_EXIT` | info | never |
+
+Each message carries the swimmer ID, the risk level, the event type, a wall-clock timestamp with the stream time and frame index, the submerged duration and the pipeline's own `details` line.
+
+**Setup.**
+
+1. In Telegram, message [@BotFather](https://t.me/BotFather), send `/newbot`, and keep the token it returns.
+2. Send your new bot any message (a bot cannot open a chat first), then read the chat id:
+
+   ```bash
+   curl -s "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/getUpdates" \
+     | python -c "import json,sys; print(json.load(sys.stdin)['result'][-1]['message']['chat']['id'])"
+   ```
+
+3. Export `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`, then check delivery:
+
+   ```bash
+   python src/alerts.py --show-config   # resolved settings, token redacted
+   python src/alerts.py --test          # sends one real test alert, prints the API reply
+   ```
+
+**Behaviour.**
+
+- **No-op without configuration.** If `TELEGRAM_BOT_TOKEN` or `TELEGRAM_CHAT_ID` is missing the alerter does nothing and the pipeline runs exactly as before. `--no-alerts` disables it even when the variables are set.
+- **Never blocks the video loop.** Messages go through a bounded queue drained by a background thread, so a slow network costs no frame latency. A full queue drops its oldest message.
+- **Retries with backoff.** Network errors, HTTP 429 and 5xx are retried with exponential backoff and jitter, honouring Telegram's `retry_after`. A wrong token or chat id (4xx other than 429) is reported once and not retried.
+- **No spam.** A repeating event is sent at most once per swimmer and event type per `TELEGRAM_ALERT_COOLDOWN_SEC`, and at most `TELEGRAM_ALERT_MAX_PER_MIN` messages leave per minute overall. A warning does not suppress the critical alarm that follows it.
+
+**Never commit the token.** Configuration comes from the environment only; the repository contains no credentials. `.env` is git-ignored and `.env.example` lists the variable names.
+
+This is a notification path, not a safety system: it is only as good as the detector and the thresholds behind it, and it says nothing about whether anyone is actually drowning.
 
 ## Data and weights
 

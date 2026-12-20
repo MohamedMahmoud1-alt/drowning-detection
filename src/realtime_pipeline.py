@@ -23,6 +23,14 @@ except ImportError:
     except ImportError:
         VideoMAEConfig = VideoMAEThreatAnalyzer = None
 
+try:  # optional: Telegram phone alerts (stdlib only; a no-op when the env vars are unset)
+    from alerts import TelegramAlerter
+except ImportError:
+    try:
+        from .alerts import TelegramAlerter
+    except ImportError:
+        TelegramAlerter = None
+
 warnings.filterwarnings("ignore", message=".*half.*deprecated.*")
 logging.getLogger("ultralytics").setLevel(logging.ERROR)
 
@@ -193,6 +201,7 @@ class RealtimeDrowningPipeline:
         device: Optional[Union[int, str]] = None,
         behavior_model_path: Optional[str] = None,
         behavior_cfg: Optional["VideoMAEConfig"] = None,
+        notifier: Optional[object] = None,
     ):
         self.device = (0 if torch.cuda.is_available() else "cpu") if device is None else device
         self.use_half = (self.device != "cpu") and torch.cuda.is_available() and not str(weights_path).endswith(".engine")
@@ -220,6 +229,13 @@ class RealtimeDrowningPipeline:
                 raise ImportError("drowning_analysis.py not found next to realtime_pipeline.py")
             cfg = behavior_cfg or VideoMAEConfig(model_path=behavior_model_path, device=self.device)
             self.behavior = VideoMAEThreatAnalyzer(cfg)
+
+        # Phone alerts (Telegram). Built from the environment unless a notifier is passed in;
+        # with TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID unset it is a no-op and nothing changes.
+        self._owns_notifier = notifier is None
+        if notifier is None and TelegramAlerter is not None:
+            notifier = TelegramAlerter.from_env()
+        self.notifier = notifier
 
     @staticmethod
     def _normalize_frame_resolution(frame: np.ndarray, max_width: int) -> np.ndarray:
@@ -358,6 +374,8 @@ class RealtimeDrowningPipeline:
                     for ev in new_events:
                         if on_alert is not None:
                             on_alert(ev)
+                        if self.notifier is not None:
+                            self.notifier.handle_event(ev)
 
                     infer_ms = (time.perf_counter() - t_frame_start) * 1000.0
                     inst_fps = 1000.0 / max(infer_ms, 1e-3)
@@ -395,6 +413,8 @@ class RealtimeDrowningPipeline:
         finally:
             if self.behavior is not None:
                 self.behavior.stop()
+            if self.notifier is not None and self._owns_notifier:
+                self.notifier.close()
             if is_live_camera:
                 grabber.release()
             else:
@@ -411,14 +431,18 @@ def main() -> None:
     ap.add_argument("--behavior-model", default=None, help="VideoMAE checkpoint dir from drowning_analysis.py train")
     ap.add_argument("--auto-roi", action="store_true", help="auto-detect the pool water polygon")
     ap.add_argument("--no-display", action="store_true")
+    ap.add_argument("--no-alerts", action="store_true", help="disable Telegram phone alerts even if the env vars are set")
     args = ap.parse_args()
 
     source: Union[int, str] = int(args.source) if args.source.isdigit() else args.source
+    notifier = TelegramAlerter.disabled() if (args.no_alerts and TelegramAlerter is not None) else None
     pipe = RealtimeDrowningPipeline(
         weights_path=args.weights,
         auto_detect_water_roi=args.auto_roi,
         behavior_model_path=args.behavior_model,
+        notifier=notifier,
     )
+    print(f"Telegram alerts: {'on' if pipe.notifier is not None and pipe.notifier.enabled else 'off'}")
     last = None
     try:
         for out in pipe.stream(source, realtime_pacing=True,

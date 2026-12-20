@@ -117,3 +117,13 @@ This layer is wired in but **not trained in this repository**. Without a fine-tu
 - File sources are read sequentially and can be paced to real time (`realtime_pacing=True`) or run as fast as the GPU allows.
 - The HUD draws a colour-coded box per swimmer (lime `ACTIVE`, orange `SURFACE_DISTRESS`, yellow `OCCLUDED`, crimson `WARNING`, deep red `CRITICAL`), a pulsing ring at the last known position of submerged swimmers, and a status banner.
 - `build_summary()` returns a JSON-serialisable report of every swimmer: raw IDs merged, time visible, drown frames, submersion episodes, peak risk and final status.
+
+## Phone alerts
+
+`src/alerts.py` sits on the same event path as the HUD and the JSON report: every event `SubmersionDetector.step()` returns is passed to `TelegramAlerter.handle_event()`, which decides whether it deserves a message. Nothing in Stage 1-4 knows about Telegram; the pipeline calls one method and moves on.
+
+- **Level mapping.** `CRITICAL_DROWNING_ALARM`, `SURFACE_DROWNING_CRITICAL` and `BEHAVIOR_THREAT_CRITICAL` are critical; `SUBMERSION_WARNING`, `SURFACE_DROWNING_WARNING` and `BEHAVIOR_THREAT_WARNING` are warnings; the remaining events are informational and are never sent.
+- **Off the video thread.** Messages go into a bounded queue drained by a daemon worker, so an unreachable network cannot add frame latency. The queue drops its oldest entry when full.
+- **Delivery.** One HTTP `sendMessage` per alert, retried with exponential backoff and jitter on network errors, HTTP 429 and 5xx (honouring `retry_after`); other 4xx responses are final. The alerter never raises into the pipeline.
+- **Suppression.** A per-`(swimmer, event type)` cooldown and a global messages-per-minute cap keep a repeating event from turning into a stream of notifications. Because the key includes the event type, a warning does not mute the critical alarm that follows it.
+- **Configuration.** Environment variables only (`TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `TELEGRAM_ALERT_LEVEL`, `TELEGRAM_ALERT_COOLDOWN_SEC`, `TELEGRAM_ALERT_MAX_PER_MIN`, `TELEGRAM_ALERT_TIMEOUT_SEC`, `TELEGRAM_ALERT_RETRIES`, `TELEGRAM_API_BASE`). With the token or chat id absent the alerter is a no-op and the pipeline is unchanged.
