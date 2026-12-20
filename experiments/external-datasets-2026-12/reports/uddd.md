@@ -85,3 +85,31 @@ more than the number, because a 97% mAP on this set is a same-scene number.
 Recommendation: ship UDDD as the primary training set, report deeprescue and meepsn as
 cross-dataset comparisons, and keep merged only as the ablation that shows mixing domains does not
 help.
+
+## Label quality, read by eye
+
+18 crops from the val split, six per class, cropped around the box with context and looked at.
+
+- **swimming (6/6 coherent)**: horizontal body, arm extended, mid-stroke, in open water away from
+  the wall.
+- **struggling (6/6 coherent)**: the same swimmer vertical in the water, arms up near the surface,
+  legs down, no forward progress. This is the classic instinctive-drowning posture and it is
+  visually distinct from the swimming frames.
+- **drowning (6/6 coherent)**: vertical, deeper, arms up, head back or under the surface. Distinct
+  from struggling mainly by depth and head position, which is exactly the distinction a detector
+  has to make from a single frame.
+
+So the labels look right, and the three classes are separable by posture and depth rather than by
+scene.
+
+The caveat is what those crops show: **it is the same swimmer, in the same pool, from the same
+camera, in all 18**. That matches the frame numbering: three contiguous takes. A model trained here
+learns one person's posture in one pool, and the published 97.5% mAP@50 is a same-swimmer,
+same-pool number. Cross-swimmer and cross-pool generalisation is unmeasured, and this dataset cannot
+measure it however it is split.
+
+## Pipeline check
+
+`train_yolo26n.py` was run end to end on a 45/18/18-image sample of this set on CPU (2 epochs,
+320 px): training, both validations, the three-class per-class report and `summary.json` all
+complete. The numbers from that run mean nothing at that scale; it only proves the plumbing.
