@@ -52,3 +52,6 @@ htmlcov/
 # n8n deploy kit runtime files (see integrations/n8n/deploy)
 integrations/n8n/deploy/n8n.log
 integrations/n8n/deploy/n8n.pid
+
+# the site ships the exported detector so it can run in the browser
+!site/assets/model/*.onnx

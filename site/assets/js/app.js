@@ -447,6 +447,13 @@
   function setMode(m) {
     mode = m;
     if (m !== 'camera') stopCamera();
+    detToggles.forEach(function (t) { if (t.checked) t.checked = false; });
+    if (N.DET) N.DET.stop();
+    ['clip', 'camera'].forEach(function (k) {
+      var e = detEls(k);
+      if (e.canvas) { e.canvas.hidden = true; if (N.DET) N.DET.clear(e.canvas); }
+      if (e.chip) { e.chip.hidden = true; e.chip.textContent = ''; }
+    });
     if (m !== 'replay' && state.playing) setPlaying(false);
     modeBtns.forEach(function (b) {
       b.setAttribute('aria-pressed', b.getAttribute('data-mode') === m ? 'true' : 'false');
@@ -488,6 +495,7 @@
     clipMeta.innerHTML = '<span dir="ltr">' + bits.map(esc).join(' \u00b7 ') + '</span>';
   }
   function clearClip() {
+    if (typeof detOff === 'function') detOff('clip');
     if (clip.url) URL.revokeObjectURL(clip.url);
     clip = { url: null, name: '', size: 0, w: 0, h: 0, dur: 0, err: '' };
     if (clipVideo) {
@@ -565,6 +573,7 @@
     if (camStart) camStart.hidden = false;
   }
   function stopCamera() {
+    if (typeof detOff === 'function') detOff('camera');
     if (cam.stream) {
       cam.stream.getTracks().forEach(function (t) { try { t.stop(); } catch (e) {} });
       cam.stream = null;
@@ -618,6 +627,94 @@
   if (camStart) camStart.addEventListener('click', startCamera);
   if (camStop) camStop.addEventListener('click', function () { stopCamera(); });
   window.addEventListener('pagehide', function () { if (cam.stream) stopCamera(); });
+
+  /* ---------------- in-browser detector (off by default) ---------------- */
+  var detToggles = $$('[data-det-toggle]');
+  var detLast = { clip: { key: '', err: false }, camera: { key: '', err: false } };
+
+  var detOrig = new Map();
+  $$('[data-det-head]').forEach(function (el) { detOrig.set(el, { key: el.getAttribute('data-ar-key'), text: el.textContent }); });
+  $$('[data-det-note]').forEach(function (el) { detOrig.set(el, { key: el.getAttribute('data-ar-key'), text: el.textContent }); });
+  function setDetCopy(kind, on) {
+    /* the clip's own "not analysed" flag is true only while the detector is off */
+    if (kind === 'clip' && clipTag) clipTag.hidden = on || !clip.url;
+    ['head', 'note'].forEach(function (what) {
+      var el = $('[data-det-' + what + '="' + kind + '"]');
+      if (!el) return;
+      var o = detOrig.get(el);
+      if (!o) return;
+      var key = on ? o.key + '.on' : o.key;
+      el.setAttribute('data-ar-key', key);
+      el.textContent = on ? T(key) : o.text;
+    });
+  }
+  function detEls(kind) {
+    return {
+      video: kind === 'clip' ? clipVideo : camVideo,
+      canvas: $(kind === 'clip' ? '[data-clip-canvas]' : '[data-cam-canvas]'),
+      chip: $('[data-det-chip="' + kind + '"]'),
+      status: $('[data-det-status="' + kind + '"]')
+    };
+  }
+  function detStatus(kind, key, isError) {
+    detLast[kind] = { key: key || '', err: !!isError, on: !!(detLast[kind] && detLast[kind].on) };
+    var el = $('[data-det-status="' + kind + '"]');
+    if (!el) return;
+    el.textContent = key ? T(key) : '';
+    el.classList.toggle('is-error', !!isError);
+  }
+  function detOff(kind, keepStatus) {
+    var e = detEls(kind);
+    if (N.DET) N.DET.stop();
+    if (e.canvas) { e.canvas.hidden = true; if (N.DET) N.DET.clear(e.canvas); }
+    if (e.chip) { e.chip.hidden = true; e.chip.textContent = ''; }
+    var t = $('[data-det-toggle="' + kind + '"]');
+    if (t) t.checked = false;
+    detLast[kind].on = false;
+    setDetCopy(kind, false);
+    if (!keepStatus) detStatus(kind, '', false);
+  }
+  function detOn(kind) {
+    var e = detEls(kind);
+    if (!N.DET) return;
+    if (kind === 'clip' && !clip.url) { detOff(kind); detStatus(kind, 'app.det.st.noclip', true); return; }
+    if (kind === 'camera' && !cam.stream) { detOff(kind); detStatus(kind, 'app.det.st.nocam', true); return; }
+    if (!e.video || !e.canvas) return;
+    detStatus(kind, 'app.det.st.loading', false);
+    detLast[kind].on = true;
+    setDetCopy(kind, true);
+    e.canvas.hidden = false;
+    N.DET.start({
+      video: e.video,
+      canvas: e.canvas,
+      onStats: function (d) {
+        if (e.chip) {
+          e.chip.hidden = false;
+          e.chip.textContent = d.fps.toFixed(1) + ' fps \u00b7 ' + d.ms.toFixed(0) + ' ms \u00b7 ' + d.dets + ' ' + T('app.det.boxes');
+        }
+        if (detLast[kind].key === 'app.det.st.loading') detStatus(kind, '', false);
+      },
+      onError: function (code) {
+        if (code === 'slow') detStatus(kind, 'app.det.st.slow', false);
+        else detStatus(kind, 'app.det.st.run', true);
+      }
+    }).catch(function () {
+      var code = N.DET.error;
+      if (e.canvas) e.canvas.hidden = true;
+      detLast[kind].on = false;
+      setDetCopy(kind, false);
+      detStatus(kind, code === 'nowasm' ? 'app.det.st.nowasm' : 'app.det.st.err', true);
+      var t = $('[data-det-toggle="' + kind + '"]');
+      if (t) t.checked = false;
+    });
+  }
+  detToggles.forEach(function (t) {
+    t.addEventListener('change', function () {
+      var kind = t.getAttribute('data-det-toggle');
+      if (t.checked) detOn(kind);
+      else detOff(kind);
+    });
+  });
 
   /* ---------------- boot ---------------- */
   function init() {
