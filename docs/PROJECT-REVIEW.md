@@ -274,7 +274,7 @@ Things this review could not or should not fix, with the reason.
 
 | Item | Why it is still open |
 | --- | --- |
-| H2 — the notebook's second copy of the pipeline | Replacing the string-literal cells with a `git clone` or a `%run src/...` changes how the Colab runs and needs to be re-executed to prove it still works. That cannot be done without the dataset, and doing it blind the day before a defence would be reckless. The stored outputs were stripped; the duplication was left for the team to resolve deliberately. |
+| H2 — the notebook's second copy of the pipeline | Closed after this review: the notebook now locates the repository and imports `src/`, and the pasted cells are gone. See the update at the end of this document. |
 | H3 — dataset licence and footage redistribution | A licence choice and a redistribution decision belong to the five team members, not to a reviewer. The evidence is in `experiments/external-datasets-2026-12/reports/z5cc-labels.md`. |
 | M9 — pinning dependencies | The environment that produced `results/` is not recorded beyond one Ultralytics version, so any pin would be a guess. |
 | L6 — adding a `LICENSE` | Same reason as H3. |
@@ -286,17 +286,26 @@ Things this review could not or should not fix, with the reason.
 
 ## Test counts
 
-| | Before | After |
-| --- | --- | --- |
-| `src/` unit tests (`tests/`) | 0 | 22 |
-| n8n integration suite | 102 | 102 (unchanged) |
-| **Passing** | **101 / 102** with OpenCV installed; 102 / 102 without | **124 / 124**, once R1 is applied on the n8n branch |
+Measured on the merged tree (`main` at `d9ce9807`), on a fresh clone:
 
-The one pre-existing failure is R1, above: it lives in `src/incident_emitter.py`,
-which this branch does not own. Until it is fixed there, the n8n suite reports 1
-error out of 102 on any machine that has run `pip install -r requirements.txt`.
+| Suite | Collected | Passing |
+| --- | --- | --- |
+| `tests/` — 22 unit tests this review added, plus 5 consistency tests added later | 27 | 27 (13 of them sit in modules that skip on a machine without OpenCV) |
+| `integrations/n8n/tests` | 128 | 128 |
+| **Total** | **155** | **155** |
+
+The figures this review was written with — 102 n8n tests, and 124 once R1 was fixed —
+were taken on the branches before the merge, and the n8n branch added its own emitter
+and workflow-shape tests in the meantime. R1 is fixed on that branch, so the one
+pre-existing failure is gone.
 
 Run the suites with:
+
+```bash
+python -m pytest tests integrations/n8n/tests
+```
+
+or, without pytest, one discovery root at a time:
 
 ```bash
 python -m unittest discover -s tests -p 'test_*.py'
@@ -315,3 +324,44 @@ python -m unittest discover -s integrations/n8n/tests -p 'test_*.py'
 | The documented quick start | `python -m venv`, `pip install -r requirements.txt`, `run_demo.py --help`, both test commands |
 | The core pipeline | Read `submersion_detector.py`, `realtime_pipeline.py`, `drowning_analysis.py`, `alerts.py`, `derive_submersion_events.py` and `run_demo.py` in full, looking for off-by-one errors in the windowing, thread and queue misuse, swallowed exceptions and doc/code divergence |
 | Sample assets | Inspected `site/assets/frame_01.jpg` directly: an overhead pool shot, swimmers small and faces not resolvable |
+
+---
+
+## Update: after the merge
+
+This review was written on a branch, before the n8n branch and this one were merged. What
+changed afterwards, all of it on `main`:
+
+- **R1, R2 and R3 are fixed** on the n8n branch, each with a test: `encode_frame_jpeg`
+  returns `None` for anything without a usable shape, `redacted()` keeps the scheme and
+  host of a webhook URL and drops the path, and the emitter's `close()`/`flush()` use the
+  same in-flight counter and behind-the-backlog sentinel as `alerts.py`.
+- **The test suites are green and counted above**: 150 tests on the merged tree, and 155
+  once the five repository-consistency tests below are added.
+- **H2 is closed.** `notebooks/computer-vision.ipynb` no longer contains a copy of the
+  modules. It finds the repository (attached dataset, sibling checkout, or a one-off
+  `git clone`), puts `src/` on the path and imports `SubmersionDetector` and
+  `RealtimeDrowningPipeline`, asserting that the loaded files come from the repository.
+  The notebook shrank from 89 KB to 30 KB and lost 13 cells; the Stage-4 behaviour layer
+  is present in the import even though the notebook does not enable it. It has not been
+  re-executed end to end here (that needs a GPU and the dataset), so the caveat is that
+  the import path is checked, not the run.
+- **L1 is closed**: `RealtimeDrowningPipeline._processed_size()` is now the single place
+  the processed frame size is computed, and both `stream()` and
+  `_normalize_frame_resolution()` call it.
+- **L4 is closed**: the hard-coded 15 px/s in `_check_boundary_exit()` is
+  `SubmersionConfig.border_exit_speed_px_s`.
+- **L2 is closed**: `BoxF1_curve.png` is now referenced from `docs/EVALUATION.md` with the
+  number its legend carries, and `scripts/sync_site_assets.py` owns the copy from
+  `results/figures/` into `site/assets/` instead of a hand copy.
+- **Two gaps this review did not find**, both now closed: `TELEGRAM_API_BASE` and seven
+  `N8N_*` variables were read by the code and listed in no example file, and three
+  experiment scripts ran their work at import time with absolute paths, so `--help`
+  either ran the build or crashed.
+- **A guard against recurrence**: `tests/test_repo_consistency.py` fails when a figure is
+  orphaned, when `site/assets` drifts from `results/figures/`, when a document is not
+  linked from the README, when a relative link does not resolve, or when the code reads
+  an environment variable that no example file documents.
+- **Still open, deliberately**: H3 and L6 (the licence and the footage, which belong to
+  the five authors), M9 (pinning needs the environment that produced `results/`), and
+  everything that needs labelled events rather than code.

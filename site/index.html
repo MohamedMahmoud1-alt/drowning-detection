@@ -254,11 +254,11 @@
       <thead><tr><th>Measurement</th><th>Value</th><th>Source</th></tr></thead>
       <tbody>
         <tr><td>Throughput / latency</td><td class="num">53.2 FPS · 19.7 ms mean · 20.9 ms p95 <span style="color:var(--muted)">(single T4, model input 640 px, source 1280×720)</span></td><td><code>results/realtime_report_test_pool.json</code></td></tr>
-        <tr><td>Detector, validation (best epoch 5)</td><td class="num">P 0.400 · R 0.477 · mAP@50 0.349 · mAP@50-95 0.160</td><td><code>results/training_results.csv</code></td></tr>
-        <tr><td>Detector, validation (epoch 10)</td><td class="num">P 0.408 · R 0.501 · mAP@50 0.348 · mAP@50-95 0.156</td><td><code>results/training_results.csv</code></td></tr>
+        <tr><td>Detector, best epoch (own split)</td><td class="num">P 0.400 · R 0.477 · mAP@50 0.349 · mAP@50-95 0.160</td><td><code>results/training_results.csv</code></td></tr>
+        <tr><td>Detector, final epoch (same split)</td><td class="num">P 0.408 · R 0.501 · mAP@50 0.348 · mAP@50-95 0.156</td><td><code>results/training_results.csv</code></td></tr>
         <tr><td>Training run</td><td class="num">10 epochs · 320 px · batch 16 · AdamW · 54 min</td><td><code>results/model_summary.json</code></td></tr>
         <tr><td>Tracking, 524-frame clip</td><td class="num">76 raw IDs → 37 swimmers · 8 noise tracks rejected · 54 events</td><td><code>results/realtime_report_test_pool.json</code></td></tr>
-        <tr><td>Dataset</td><td class="num">91 clips · 48,070 frames · 99,602 boxes</td><td><code>docs/DATA.md</code></td></tr>
+        <tr><td>Dataset (clip-level labels)</td><td class="num">91 clips · 48,070 frames · 99,602 boxes</td><td><code>docs/DATA.md</code></td></tr>
       </tbody>
     </table>
 
