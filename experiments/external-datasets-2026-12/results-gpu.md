@@ -93,13 +93,18 @@ Fine-tuned on uddd with the head reinitialised to UDDD's three classes, same con
 | starting point | swimming | struggling | drowning | overall mAP50 | mAP50-95 | wall clock |
 | --- | --- | --- | --- | --- | --- | --- |
 | yolo26n from COCO (control) | 0.693 / 1.000 / 0.764 / 0.631 | 0.998 / 1.000 / 1.000 / 0.673 | 1.000 / 0.532 / 0.535 / 0.381 | 0.766 | 0.562 | 13.7 min |
+| yolov8s from COCO (capacity control) | 0.682 / 1.000 / 0.738 / 0.638 | 0.981 / 0.957 / 0.987 / 0.574 | 0.866 / 0.543 / 0.545 / 0.396 | 0.757 | 0.536 | 13.6 min |
 | yolo8s drowning checkpoint | 0.750 / 1.000 / 0.975 / 0.860 | 0.978 / 1.000 / 0.998 / 0.719 | 1.000 / 0.815 / 0.812 / 0.535 | 0.928 | 0.705 | 25.8 min |
-| H20Saver (YOLO11x) | running at the time of writing | | | | | |
+| H20Saver (YOLO11x) | stopped by decision, see below | | | | | |
 | INO-YOLO | fine-tune could not start: its custom modules do not import in the training subprocess | | | | | |
 
-Delta of the yolo8s start over the COCO control, per class, mAP@50: drowning +0.277, swimming +0.211, struggling −0.002, overall +0.162.
+Delta of the yolo8s drowning start over its capacity-matched control (yolov8s from COCO), mAP@50: drowning +0.267, swimming +0.237, struggling +0.011, overall +0.171. Drowning recall goes 0.543 to 0.815 and precision 0.866 to 1.000 at conf 0.25.
 
-Two things must travel with that delta. First, struggling is flat across starting points (−0.002), which is what should be expected: no foreign checkpoint carries a struggling head, so its output is randomly initialised in every fine-tune and the number measures UDDD's labels, not transfer. Second, yolo8s has 11.1 M parameters against yolo26n's 2.6 M, so part of the gain is model capacity rather than the drowning pretraining; separating the two would need the same architecture with and without the pretrained start, which was not run.
+Capacity is not the explanation. yolov8s from COCO scores drowning mAP50 0.545 against yolo26n from COCO's 0.535, a difference of 0.010, while changing only the starting weights on the same architecture moves the same number by 0.267. Nearly all of the gain in this table is the drowning pretraining, not the model size.
+
+struggling stays flat in both comparisons (+0.011 at matched capacity, −0.002 against the smaller control), which is what should be expected: no foreign checkpoint carries a struggling head, so its output is randomly initialised in every fine-tune and the number measures UDDD's labels, not transfer.
+
+H20Saver was stopped by decision rather than run to completion: it was the largest checkpoint (YOLO11x, 56.9 M), the weakest zero-shot on drowning (mAP50 0.021), and its fine-tune needed about two hours at 1.3 it/s while the capacity-matched control already answered the question it existed to answer. Its zero-shot numbers are in the table above; it has no fine-tuned row and none should be inferred.
 
 ## 5. What none of this proves
 
