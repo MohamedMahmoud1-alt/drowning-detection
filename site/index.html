@@ -1,371 +1,508 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" dir="ltr" data-theme="light" data-title-key="page.title">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Drowning &amp; Submersion Detection — real-time pool vision</title>
-<meta name="description" content="A research prototype for pool safety vision: YOLO26 detection, pool-tuned ByteTrack tracking and a temporal submersion risk engine, with benchmarks measured on a single T4. Real-world alarm performance is unvalidated." />
-<meta property="og:title" content="Real-Time Drowning &amp; Submersion Detection" />
-<meta property="og:description" content="A research prototype: YOLO26 + pool-tuned ByteTrack + a temporal submersion engine. Benchmarked on one clip, alarm performance unvalidated." />
-<meta property="og:image" content="/assets/frame_03.jpg" />
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><text y='26' font-size='26'>🌊</text></svg>" />
-<style>
-  :root{
-    --bg:#070B14; --panel:#0E1729; --panel-2:#111C33; --line:#1E2B45;
-    --text:#E7EEF8; --muted:#93A4BF; --lime:#6EEB32; --orange:#FF8C00; --red:#FF2D46;
-    --max:1080px;
-  }
-  *{box-sizing:border-box}
-  html{scroll-behavior:smooth}
-  body{
-    margin:0; background:var(--bg); color:var(--text);
-    font-family:ui-sans-serif,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
-    font-size:17px; line-height:1.65; -webkit-font-smoothing:antialiased;
-  }
-  a{color:var(--lime); text-decoration:none}
-  a:hover{text-decoration:underline}
-  .wrap{max-width:var(--max); margin:0 auto; padding:0 24px}
-  header.nav{
-    position:sticky; top:0; z-index:20; backdrop-filter:blur(10px);
-    background:rgba(7,11,20,.82); border-bottom:1px solid var(--line);
-  }
-  header.nav .wrap{display:flex; align-items:center; justify-content:space-between; height:62px}
-  .brand{display:flex; align-items:center; gap:10px; font-weight:650; letter-spacing:-.01em}
-  .dot{width:9px;height:9px;border-radius:50%;background:var(--lime);box-shadow:0 0 12px var(--lime)}
-  nav.links{display:flex; gap:22px; font-size:14.5px}
-  nav.links a{color:var(--muted)}
-  nav.links a:hover{color:var(--text); text-decoration:none}
-  @media(max-width:760px){ nav.links{display:none} }
-
-  .hero{padding:76px 0 52px; border-bottom:1px solid var(--line);
-    background:radial-gradient(900px 380px at 15% -10%, rgba(110,235,50,.13), transparent 65%),
-               radial-gradient(700px 320px at 90% 0%, rgba(255,140,0,.08), transparent 60%);}
-  .eyebrow{font-size:13px; letter-spacing:.14em; text-transform:uppercase; color:var(--muted); margin-bottom:18px}
-  h1{font-size:clamp(34px,5.2vw,56px); line-height:1.06; letter-spacing:-.03em; margin:0 0 18px; font-weight:760}
-  h1 .accent{color:var(--lime)}
-  .lede{font-size:19.5px; color:#C4D2E6; max-width:760px; margin:0 0 28px}
-  .cta{display:flex; gap:12px; flex-wrap:wrap; margin-bottom:14px}
-  .btn{display:inline-flex; align-items:center; gap:9px; padding:12px 20px; border-radius:10px;
-    font-weight:620; font-size:15.5px; border:1px solid var(--line); color:var(--text); background:var(--panel)}
-  .btn:hover{text-decoration:none; border-color:#31456B}
-  .btn.primary{background:var(--lime); color:#08210A; border-color:var(--lime)}
-  .btn.primary:hover{filter:brightness(1.08)}
-  .note{font-size:14px; color:var(--muted); max-width:720px}
-
-  .metrics{display:grid; grid-template-columns:repeat(4,1fr); gap:1px; background:var(--line);
-    border:1px solid var(--line); border-radius:14px; overflow:hidden; margin:42px 0 0}
-  .metric{background:var(--panel); padding:20px 18px}
-  .metric .v{font-size:27px; font-weight:720; letter-spacing:-.02em}
-  .metric .k{font-size:12.5px; color:var(--muted); text-transform:uppercase; letter-spacing:.09em; margin-top:4px}
-  @media(max-width:760px){ .metrics{grid-template-columns:repeat(2,1fr)} }
-
-  section{padding:66px 0; border-bottom:1px solid var(--line)}
-  h2{font-size:clamp(25px,3.2vw,34px); letter-spacing:-.02em; margin:0 0 10px; font-weight:720}
-  .sub{color:var(--muted); max-width:760px; margin:0 0 34px}
-  h3{font-size:18px; margin:0 0 8px; font-weight:660}
-  p{margin:0 0 16px}
-
-  .grid2{display:grid; grid-template-columns:1fr 1fr; gap:22px}
-  .grid3{display:grid; grid-template-columns:repeat(3,1fr); gap:18px}
-  @media(max-width:860px){ .grid2,.grid3{grid-template-columns:1fr} }
-
-  .card{background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:22px}
-  .card p:last-child{margin-bottom:0}
-  .tag{display:inline-block; font-size:11.5px; letter-spacing:.1em; text-transform:uppercase;
-    color:var(--lime); background:rgba(110,235,50,.1); border:1px solid rgba(110,235,50,.25);
-    padding:3px 9px; border-radius:999px; margin-bottom:12px}
-  .tag.opt{color:var(--orange); background:rgba(255,140,0,.1); border-color:rgba(255,140,0,.28)}
-
-  .flow{display:flex; align-items:stretch; gap:10px; flex-wrap:wrap; margin:8px 0 6px}
-  .stage{flex:1 1 200px; background:var(--panel-2); border:1px solid var(--line); border-radius:12px; padding:16px}
-  .stage .n{font-size:12px; color:var(--muted); letter-spacing:.12em; text-transform:uppercase}
-  .stage .t{font-weight:660; margin:4px 0 6px}
-  .stage .d{font-size:14px; color:var(--muted); line-height:1.5}
-  .arrow{align-self:center; color:#31456B; font-size:20px}
-  @media(max-width:860px){ .arrow{display:none} }
-
-  table{width:100%; border-collapse:collapse; font-size:15px}
-  th,td{text-align:left; padding:11px 12px; border-bottom:1px solid var(--line); vertical-align:top}
-  th{color:var(--muted); font-weight:600; font-size:13px; letter-spacing:.06em; text-transform:uppercase}
-  td code{font-size:13px; color:#B9C9E2; background:#0A1220; padding:2px 6px; border-radius:5px}
-  .num{font-variant-numeric:tabular-nums; white-space:nowrap}
-
-  figure{margin:0 0 26px}
-  figure img,figure video{width:100%; border-radius:12px; border:1px solid var(--line); display:block; background:#000}
-  figcaption{font-size:13.5px; color:var(--muted); margin-top:9px}
-
-  ul.clean{list-style:none; padding:0; margin:0}
-  ul.clean li{padding-left:22px; position:relative; margin-bottom:11px; color:#C4D2E6}
-  ul.clean li:before{content:""; position:absolute; left:4px; top:9px; width:7px; height:7px;
-    border-radius:2px; background:var(--lime)}
-  ul.warn li:before{background:var(--red)}
-
-  footer{padding:44px 0 64px; color:var(--muted); font-size:14.5px}
-  footer .wrap{display:flex; justify-content:space-between; gap:18px; flex-wrap:wrap}
-  .kbd{font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:13.5px; background:#0A1220;
-    border:1px solid var(--line); border-radius:8px; padding:12px 14px; overflow-x:auto; color:#CFE0F5}
-</style>
+<title>NAJAT — pool vision for submersion awareness</title>
+<meta name="description" content="A research prototype that follows every swimmer in pool footage, times how long each one is under, and turns that into graded events. Measured on one clip and one GPU. Not a safety product." />
+<meta property="og:title" content="NAJAT — pool vision for submersion awareness" />
+<meta property="og:description" content="A research prototype for pool safety vision. Detection, tracking and a temporal risk engine, with the measurements and the known limits on the same page." />
+<meta property="og:image" content="assets/frame_02.jpg" />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='5' fill='%230E6B72'/%3E%3Cpath d='M4 9h16' stroke='%23fff' stroke-width='1.6'/%3E%3Ccircle cx='12' cy='16' r='3' fill='%23fff'/%3E%3C/svg%3E" />
+<link rel="stylesheet" href="assets/fonts/fonts.css" />
+<link rel="stylesheet" href="assets/css/site.css" />
+<script>
+(function(){
+  try{
+    var q=new URLSearchParams(location.search);
+    var qt=q.get('theme'), ql=q.get('lang');
+    if(qt==='dark'||qt==='light') localStorage.setItem('najat-theme',qt);
+    if(ql==='ar'||ql==='en') localStorage.setItem('najat-lang',ql);
+    var s=localStorage.getItem('najat-theme');
+    var d=window.matchMedia('(prefers-color-scheme: dark)').matches;
+    document.documentElement.setAttribute('data-theme', s || (d?'dark':'light'));
+    var l=localStorage.getItem('najat-lang') || 'en';
+    document.documentElement.setAttribute('lang', l);
+    document.documentElement.setAttribute('dir', l==='ar'?'rtl':'ltr');
+  }catch(e){}
+})();
+</script>
 </head>
 <body>
 
-<header class="nav">
-  <div class="wrap">
-    <div class="brand"><span class="dot"></span> Drowning Detection</div>
-    <nav class="links">
-      <a href="#problem">Problem</a>
-      <a href="#approach">Approach</a>
-      <a href="#results">Results</a>
-      <a href="#limits">Limitations</a>
-      <a href="#team">Team</a>
-      <a href="https://github.com/MohamedMahmoud1-alt/drowning-detection">GitHub</a>
+<header class="topbar">
+  <div class="shell">
+    <a class="brand" href="index.html" aria-label="NAJAT home">
+      <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M2.5 8.5h19" stroke="currentColor" stroke-width="1.7"/><circle cx="12" cy="16" r="3.1" fill="currentColor"/></svg>
+      <span class="brand-name">NAJAT</span>
+      <span class="brand-ar" lang="ar" dir="rtl">نجاة</span>
+    </a>
+    <nav class="nav-links" aria-label="Sections">
+      <a href="#problem" data-ar-key="nav.problem">Problem</a>
+      <a href="#system" data-ar-key="nav.system">System</a>
+      <a href="#results" data-ar-key="nav.results">Measurements</a>
+      <a href="#limits" data-ar-key="nav.limits">Limits</a>
+      <a href="#chain" data-ar-key="nav.chain">Incident chain</a>
     </nav>
+    <div class="top-actions">
+      <div class="seg" role="group" aria-label="Language">
+        <button type="button" data-lang-btn="en" aria-pressed="true">EN</button>
+        <button type="button" data-lang-btn="ar" aria-pressed="false">ع</button>
+      </div>
+      <button class="icon-btn" type="button" data-theme-btn aria-label="Switch theme">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true" data-icon="sun"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5 5l1.4 1.4M17.6 17.6L19 19M19 5l-1.4 1.4M6.4 17.6L5 19"/></svg>
+      </button>
+      <a class="btn btn-solid btn-sm" href="app.html">
+        <span data-ar-key="nav.open">Open console</span>
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" class="arrow-ico"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+      </a>
+    </div>
   </div>
 </header>
 
-<div class="hero">
-  <div class="wrap">
-    <div class="eyebrow">Graduation project · Computer Vision · 2026</div>
-    <h1>Drowning is quiet.<br />The detector should not be <span class="accent">frame-blind</span>.</h1>
-    <p class="lede">
-      A real-time pipeline that follows every swimmer in a pool, tracks how long each one has been
-      under, and computes a graded risk level from the cues around them. YOLO26 detection,
-      pool-tuned ByteTrack tracking, and a temporal risk engine on top — 53 FPS on a single T4.
-    </p>
-    <div class="cta">
-      <a class="btn primary" href="https://github.com/MohamedMahmoud1-alt/drowning-detection">View the code →</a>
-      <a class="btn" href="https://github.com/MohamedMahmoud1-alt/drowning-detection/blob/main/docs/ARCHITECTURE.md">Architecture doc</a>
-      <a class="btn" href="#results">See the measurements</a>
-    </div>
-    <div class="note" style="border:1px solid #3A2A1E; background:#141009; border-radius:12px; padding:16px 18px; margin-bottom:6px">
-      <strong style="color:#FFB24D">Research and portfolio prototype — not a safety product.</strong>
-      Real-world alarm performance is unvalidated: on the project's own benchmark clip no alarm of any severity fired,
-      and alarm precision and recall have never been measured. This is not a substitute for lifeguards or swimmer supervision.
-    </div>
-    <p class="note">
-      There is no live demo — the clip below is a real render from this pipeline on a public pool video,
-      and every number on this page comes from an artifact in the repository.
-    </p>
+<main>
 
-    <div class="metrics">
-      <div class="metric"><div class="v">53.2 FPS</div><div class="k">throughput, one T4</div></div>
-      <div class="metric"><div class="v">19.7 ms</div><div class="k">mean latency, 640 px input</div></div>
-      <div class="metric"><div class="v">2.56 M</div><div class="k">detector parameters</div></div>
-      <div class="metric"><div class="v">5.4 MB</div><div class="k">model size</div></div>
+<div class="hero">
+  <div class="shell">
+    <div class="hero-grid">
+      <div class="hero-copy">
+        <div class="eyebrow" data-ar-key="hero.eyebrow">Graduation project · Computer vision · 2026</div>
+        <h1 class="display" data-ar-key="hero.title">A pool camera that keeps count.</h1>
+        <p class="lede" data-ar-key="hero.lede">NAJAT follows every swimmer in the frame, times how long each one has been under, and turns that into graded events: a submersion clock, a risk score, an incident with an owner and a response time.</p>
+        <div class="hero-cta">
+          <a class="btn btn-solid" href="app.html">
+            <span data-ar-key="hero.cta1">Open the console</span>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" class="arrow-ico"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+          </a>
+          <a class="btn" href="https://github.com/MohamedMahmoud1-alt/drowning-detection/blob/main/docs/PROJECT-REPORT.md" data-ar-key="hero.cta2">Read the project report</a>
+        </div>
+        <div class="status-note">
+          <span class="chip chip-alert"><span class="chip-dot"></span><span data-ar-key="hero.chip">Research prototype</span></span>
+          <div data-ar-key="hero.status">Not deployed, not validated in a real pool, and not approved for safety use. Alarm precision and recall have never been measured, and on the only clip the system was run on no alarm of any severity fired.</div>
+        </div>
+      </div>
+
+      <div>
+        <div class="frame-card">
+          <div class="frame-bar">
+            <span data-ar-key="frame.cam">Pool cam 01 · 1280×720 · 30 fps</span>
+            <span class="right"><span data-ar-key="frame.frame">Frame 240 / 524</span></span>
+          </div>
+          <div class="frame-media">
+            <img src="assets/frame_02.jpg" width="1000" height="468" alt="Recorded pipeline output: swimmer boxes with risk scores, and markers on swimmers currently below the surface" data-ar-alt="frame.alt" />
+          </div>
+          <div class="frame-foot">
+            <div><div class="k" data-ar-key="frame.k1">Clip time</div><div class="v">8.0 s</div></div>
+            <div><div class="k" data-ar-key="frame.k2">Tracked</div><div class="v">10</div></div>
+            <div><div class="k" data-ar-key="frame.k3">Below surface</div><div class="v">4</div></div>
+          </div>
+        </div>
+        <p class="frame-cap" data-ar-key="frame.cap">Recorded output from the benchmark clip, not a live feed. The boxes, the risk scores and the submerged markers are drawn by the pipeline itself; the counts above are the run's own per-frame telemetry at this frame.</p>
+      </div>
+    </div>
+
+    <div class="metric-strip">
+      <div>
+        <div class="v num">53.2 <span style="font-size:.55em;letter-spacing:0">FPS</span></div>
+        <div class="k" data-ar-key="m.fps">Mean throughput, end to end, on one Tesla T4</div>
+        <div class="src">results/realtime_report_test_pool.json</div>
+      </div>
+      <div>
+        <div class="v num">19.69 <span style="font-size:.55em;letter-spacing:0">ms</span></div>
+        <div class="k" data-ar-key="m.lat">Mean frame latency; p95 20.94 ms against a 33.3 ms budget</div>
+        <div class="src">results/realtime_report_test_pool.json</div>
+      </div>
+      <div>
+        <div class="v num">12.9<span style="font-size:.55em">%</span></div>
+        <div class="k" data-ar-key="m.prec">Drown-class precision at conf 0.25; recall 43.9 %</div>
+        <div class="src">docs/EVALUATION.md</div>
+      </div>
+      <div>
+        <div class="v num">0</div>
+        <div class="k" data-ar-key="m.alarms">Alarms of any severity on the only clip measured</div>
+        <div class="src">results/realtime_report_test_pool.json</div>
+      </div>
     </div>
   </div>
 </div>
 
 <section id="problem">
-  <div class="wrap">
-    <h2>The problem</h2>
-    <p class="sub">A person in trouble in the water rarely shouts or splashes. They slip under, quietly, while a lifeguard is scanning forty other swimmers.</p>
-
-    <div class="grid2">
-      <div class="card">
-        <h3>Watching is not the same as noticing</h3>
-        <p>Pool surveillance today is a human looking at many screens. Attention is finite and intermittent:
-        the same 30 seconds that a guard spends on the shallow end are 30 seconds they are not looking at the deep end.</p>
-        <p>The dangerous case is not the dramatic one. It is a swimmer who goes under at the far edge and stays there,
-        while the camera keeps recording and nobody keeps count.</p>
+  <div class="shell">
+    <div class="problem-grid">
+      <div>
+        <div class="eyebrow" data-ar-key="p.eyebrow">The problem</div>
+        <p class="statement" style="margin-top:18px" data-ar-key="p.statement">A person in trouble goes quiet. The camera keeps recording, and nobody is counting the seconds.</p>
       </div>
-      <div class="card">
-        <h3>Why a detector alone is not enough</h3>
-        <p>A frame-level classifier answers <em>“does this box look like a drowning person right now?”</em> — and for a
-        swimmer already under the surface, the honest answer is often “there is no box at all”.</p>
-        <p>The information that matters is temporal: how long has this person been out of sight, is their box shrinking,
-        are they drifting downward, did their confidence fall before they vanished. That is a tracking and time problem,
-        not a classification problem.</p>
+      <div class="problem-body">
+        <p data-ar-key="p.p1">Pool supervision is a person watching many screens. Attention is finite and intermittent: the half-minute spent on the shallow end is a half-minute not spent on the deep end. The dangerous case is not the loud one. It is a swimmer who slips under at the far edge and stays there.</p>
+        <p data-ar-key="p.p2">A frame classifier answers one question: does this box look like a drowning person right now? For someone already under the surface, the honest answer is often that there is no box at all.</p>
+        <p data-ar-key="p.p3">What carries the information is time. How long has this person been out of sight. Is their box shrinking. Are they drifting downward. Did their confidence fall before they vanished. That is a tracking problem with a clock on it, not a classification problem, and it is what the pipeline is built around.</p>
       </div>
     </div>
   </div>
 </section>
 
-<section id="approach">
-  <div class="wrap">
-    <h2>The approach</h2>
-    <p class="sub">Four layers, each answering one question. The first three are complete and measured; the fourth is implemented but needs a fine-tuned checkpoint.</p>
+<section id="system">
+  <div class="shell">
+    <div class="sec-head">
+      <div class="eyebrow" data-ar-key="s.eyebrow">The system</div>
+      <h2 style="margin-top:14px" data-ar-key="s.title">Four stages, one account per swimmer.</h2>
+      <p data-ar-key="s.sub">Three stages run today. The fourth is implemented and has never been trained, so it contributes nothing to any number on this page.</p>
+    </div>
 
-    <div class="flow">
+    <div class="stage-row">
       <div class="stage">
-        <div class="n">Stage 1</div>
-        <div class="t">Detect</div>
-        <div class="d">YOLO26n, two classes — <code>swim</code> and <code>drown</code>. Low confidence threshold on purpose: the temporal layer filters, and a missed swimmer costs more than a false box.</div>
+        <div class="n">01</div>
+        <h3 data-ar-key="s.s1t">Detect</h3>
+        <p data-ar-key="s.s1d">YOLO26n with two classes, swim and drown. Confidence 0.18 is deliberate: the temporal layer is meant to filter, and a missed swimmer costs more than a false box.</p>
+        <div class="p">imgsz 640 · conf 0.18 · 2.56 M params</div>
       </div>
-      <div class="arrow">→</div>
       <div class="stage">
-        <div class="n">Stage 2</div>
-        <div class="t">Track</div>
-        <div class="d">ByteTrack with a 120-frame buffer and relaxed association, plus canonical swimmer IDs that re-identify a person after a dive, an occlusion, or a surfacing head-and-shoulders.</div>
+        <div class="n">02</div>
+        <h3 data-ar-key="s.s2t">Track</h3>
+        <p data-ar-key="s.s2d">ByteTrack with a 120-frame buffer, then canonical swimmer IDs that re-identify a person after a dive, an occlusion or a surfacing head-and-shoulders.</p>
+        <div class="p">buffer 120 frames · re-ID gap 6 s · scale 0.28</div>
       </div>
-      <div class="arrow">→</div>
       <div class="stage">
-        <div class="n">Stage 3</div>
-        <div class="t">Reason over time</div>
-        <div class="d">A per-swimmer state machine: submerged timers, sink cues, confidence decay, surface-distress timers, and a fused 0–1 risk score that drives graded alarms.</div>
+        <div class="n">03</div>
+        <h3 data-ar-key="s.s3t">Reason over time</h3>
+        <p data-ar-key="s.s3d">A per-swimmer state machine: submerged clocks, sink cues, confidence decay, and a fused 0–1 risk score that drives graded events.</p>
+        <div class="p">EMA α 0.30 · 5.0 / 10.0 s · 2.5 / 5.0 s</div>
       </div>
-      <div class="arrow">→</div>
-      <div class="stage">
-        <div class="n">Stage 4 <span style="color:var(--orange)">optional</span></div>
-        <div class="t">Read the movement</div>
-        <div class="d">A VideoMAE clip model scores ~2.4 s of each swimmer's motion for distress patterns and fuses its probability into the risk score.</div>
+      <div class="stage is-off">
+        <div class="n">04</div>
+        <h3 data-ar-key="s.s4t">Read the movement</h3>
+        <p data-ar-key="s.s4d">A VideoMAE clip model scores 2.4 s of each swimmer's motion and fuses its probability into the risk score. No checkpoint exists, so it has never produced a real score.</p>
+        <div class="p" data-ar-key="s.s4p">wired in · no checkpoint</div>
       </div>
     </div>
 
-    <div class="grid2" style="margin-top:26px">
-      <div class="card">
-        <span class="tag">Stage 2 detail</span>
-        <h3>Canonical IDs: the part that makes it work</h3>
-        <p>On the 524-frame test clip the tracker produced <strong>76 raw IDs</strong> for what is really
-        <strong>37 swimmers</strong>. Without merging, every fragment becomes a new person who has just
-        appeared — and nobody is ever “missing”.</p>
-        <ul class="clean">
-          <li>Re-identify within a 6 s gap and a radius scaled to the swimmer's size and speed</li>
-          <li>Accept a scale drop to 28 % so a head-only detection still matches the body that dived</li>
-          <li>Reject tracks shorter than 0.5 s as noise</li>
-          <li>Classify frame-edge disappearances as exits, not drownings</li>
-          <li>Hold occluded swimmers for 2.5 s before treating them as submerged</li>
-        </ul>
-      </div>
-      <div class="card">
-        <span class="tag">Stage 3 detail</span>
-        <h3>Graded alarms, not a single threshold</h3>
-        <p>A swimmer who disappears inside the water polygon escalates through
-        <code>SUBMERGED_NORMAL → WARNING → CRITICAL</code> on a 5 s / 10 s clock — compressed to
-        2 s / 4.5 s if the cues already marked them high-risk.</p>
-        <p>A swimmer who stays visible but keeps being classified <code>drown</code> runs a separate
-        surface-distress timer (2.5 s warning, 5 s critical). Resurfacing for 0.4 s emits a recovery event.</p>
-        <p>Every transition is a structured event with timestamp, swimmer ID and the evidence behind it.</p>
-      </div>
+    <div class="param-table">
+      <table>
+        <thead><tr>
+          <th data-ar-key="t.h1">Parameter</th>
+          <th data-ar-key="t.h2">Value in the code</th>
+          <th data-ar-key="t.h3">Where it comes from</th>
+        </tr></thead>
+        <tbody>
+          <tr><td data-ar-key="t.r1">Detection confidence</td><td class="val">0.18 served · 0.25 in the validation pass</td><td class="src">src/realtime_pipeline.py · docs/EVALUATION.md</td></tr>
+          <tr><td data-ar-key="t.r2">Detector input</td><td class="val">640 px at inference · 320 px during training</td><td class="src">docs/ARCHITECTURE.md · results/model_summary.json</td></tr>
+          <tr><td data-ar-key="t.r3">Tracker</td><td class="val">ByteTrack · track_buffer 120 frames</td><td class="src">configs/pool_bytetrack.yaml</td></tr>
+          <tr><td data-ar-key="t.r4">Re-identification</td><td class="val">6 s maximum gap · minimum scale ratio 0.28</td><td class="src">src/submersion_detector.py</td></tr>
+          <tr><td data-ar-key="t.r5">Submersion clocks</td><td class="val">5.0 s warning · 10.0 s critical · 2.0 / 4.5 s when high-risk</td><td class="src">src/submersion_detector.py</td></tr>
+          <tr><td data-ar-key="t.r6">Surface distress</td><td class="val">2.5 s warning · 5.0 s critical</td><td class="src">src/submersion_detector.py</td></tr>
+          <tr><td data-ar-key="t.r7">Escalation window</td><td class="val">15 s in the deploy template · 8 s in env.example</td><td class="src">integrations/n8n/deploy/env.template</td></tr>
+          <tr><td data-ar-key="t.r8">Test suites</td><td class="val">22 tests in src/ · 128 in integrations/n8n/</td><td class="src">docs/PROJECT-REPORT.md §3</td></tr>
+        </tbody>
+      </table>
     </div>
   </div>
 </section>
 
 <section id="results">
-  <div class="wrap">
-    <h2>Results</h2>
-    <p class="sub">Measured on a single NVIDIA Tesla T4, from the artifacts committed in the repository. The speed figures are one clip on one GPU, not a measure of field effectiveness; the detector figures are a baseline, not a validated model. Where a number is missing, it is because the project never measured it — not because it was rounded up.</p>
-
-    <figure>
-      <img src="assets/realtime_benchmark_test_pool.png" alt="Per-frame latency and throughput on the 524-frame pool test clip" loading="lazy" />
-      <figcaption>Per-frame latency over the 524-frame test clip. Mean 19.7 ms, p95 20.9 ms, against a 33.3 ms budget for 30 FPS.</figcaption>
-    </figure>
-
-    <table>
-      <thead><tr><th>Measurement</th><th>Value</th><th>Source</th></tr></thead>
-      <tbody>
-        <tr><td>Throughput / latency</td><td class="num">53.2 FPS · 19.7 ms mean · 20.9 ms p95 <span style="color:var(--muted)">(single T4, model input 640 px, source 1280×720)</span></td><td><code>results/realtime_report_test_pool.json</code></td></tr>
-        <tr><td>Detector, best epoch (own split)</td><td class="num">P 0.400 · R 0.477 · mAP@50 0.349 · mAP@50-95 0.160</td><td><code>results/training_results.csv</code></td></tr>
-        <tr><td>Detector, final epoch (same split)</td><td class="num">P 0.408 · R 0.501 · mAP@50 0.348 · mAP@50-95 0.156</td><td><code>results/training_results.csv</code></td></tr>
-        <tr><td>Training run</td><td class="num">10 epochs · 320 px · batch 16 · AdamW · 54 min</td><td><code>results/model_summary.json</code></td></tr>
-        <tr><td>Tracking, 524-frame clip</td><td class="num">76 raw IDs → 37 swimmers · 8 noise tracks rejected · 54 events</td><td><code>results/realtime_report_test_pool.json</code></td></tr>
-        <tr><td>Dataset (clip-level labels)</td><td class="num">91 clips · 48,070 frames · 99,602 boxes</td><td><code>docs/DATA.md</code></td></tr>
-      </tbody>
-    </table>
-
-    <div class="card" style="margin-top:26px; border-color:#3A2A1E; background:#141009">
-      <h3 style="color:#FFB24D">What did not happen on that clip</h3>
-      <p style="margin-bottom:0">No alarm fired. Every swimmer who went under was back on the surface before the 5 s warning
-      threshold, so the clip exercised tracking and state transitions — 11 submersion starts, 29 boundary exits, 14 recoveries —
-      but never the alarm path. And it came close: the longest submersion was <strong>4.2 s</strong> against a 5.0 s threshold,
-      and the highest smoothed drown probability reached <strong>0.314</strong> against the 0.35 high-risk line. Alarm precision
-      and recall are unmeasured, and this page does not claim them.</p>
+  <div class="shell">
+    <div class="sec-head">
+      <div class="eyebrow" data-ar-key="r.eyebrow">Measurements</div>
+      <h2 style="margin-top:14px" data-ar-key="r.title">What the numbers actually say.</h2>
+      <p data-ar-key="r.sub">Every figure on this page is read from a file in the repository, and each one names its file. Where a number does not exist, the page says so rather than filling it in.</p>
     </div>
 
-    <h3 style="margin-top:44px">A real run, not a mock-up</h3>
-    <figure>
-      <video src="assets/demo_clip.mp4" poster="assets/frame_02.jpg" controls muted loop playsinline preload="none"></video>
-      <figcaption>Ten seconds of the pipeline's own output on the pool test clip: live FPS and latency in the corner,
-      a box and risk score per swimmer, orange markers with timers for swimmers currently under the surface.</figcaption>
-    </figure>
+    <div class="fig-grid">
+      <figure class="wide">
+        <div class="chart-card">
+          <div class="chart-head">
+            <h3 data-ar-key="c1.t">Detector quality over the ten training epochs</h3>
+            <span class="unit" data-ar-key="c1.u">mAP@50 · validation split</span>
+          </div>
+          <p class="chart-sub" data-ar-key="c1.s">The best epoch is the fifth (0.349). The tenth is 0.348. With ten epochs there is no evidence the model converged, only that the schedule ran out.</p>
+          <div class="chart" data-chart="training"></div>
+        </div>
+        <figcaption><span data-ar-key="c1.cap">Precision, recall and mAP per epoch, exactly as Ultralytics wrote them after each epoch. The curve flattens by epoch 5 and never improves again.</span><span class="src">results/training_results.csv</span></figcaption>
+      </figure>
 
-    <div class="grid3">
-      <figure style="margin:0">
-        <img src="assets/frame_01.jpg" alt="Annotated frame with swimmer boxes and risk scores" loading="lazy" />
-        <figcaption>t = 2.5 s — ten swimmers tracked, all clear.</figcaption>
+      <figure>
+        <div class="chart-card">
+          <div class="chart-head">
+            <h3 data-ar-key="c2.t">Per class, at conf 0.25</h3>
+            <span class="unit" data-ar-key="c2.u">percent</span>
+          </div>
+          <p class="chart-sub" data-ar-key="c2.s">The dashed line is what a classifier that called every box a drowning would score: 24.3 % precision. The drown class lands below it.</p>
+          <div class="chart" data-chart="perclass"></div>
+        </div>
+        <figcaption><span data-ar-key="c2.cap">Derived from the published confusion matrix counts (rows predicted, columns true) on the validation pass.</span><span class="src">docs/EVALUATION.md</span></figcaption>
       </figure>
-      <figure style="margin:0">
-        <img src="assets/frame_02.jpg" alt="Annotated frame showing submerged markers" loading="lazy" />
-        <figcaption>t = 8.0 s — four swimmers marked submerged with elapsed timers.</figcaption>
+
+      <figure>
+        <div class="chart-card">
+          <div class="chart-head">
+            <h3 data-ar-key="c3.t">Frame latency across the 524-frame clip</h3>
+            <span class="unit" data-ar-key="c3.u">frames per bucket</span>
+          </div>
+          <p class="chart-sub" data-ar-key="c3.s">Two frames exceeded the 33.3 ms budget for 30 FPS, both at start-up. The 424 ms first frame is kernel warm-up and is in the last bucket.</p>
+          <div class="chart" data-chart="latency"></div>
+        </div>
+        <figcaption><span data-ar-key="c3.cap">End-to-end per-frame time inside the pipeline loop: detection, tracking, the temporal engine and the HUD. Video decode is excluded.</span><span class="src">results/realtime_telemetry_test_pool.csv</span></figcaption>
       </figure>
-      <figure style="margin:0">
-        <img src="assets/frame_03.jpg" alt="Annotated frame with an occluded swimmer" loading="lazy" />
-        <figcaption>t = 13.0 s — an occluded track held open rather than declared lost.</figcaption>
+
+      <figure class="wide">
+        <div class="chart-card">
+          <div class="chart-head">
+            <h3 data-ar-key="c4.t">A model that works on UDDD, and does not transfer</h3>
+            <span class="unit" data-ar-key="c4.u">mAP@50 · overall</span>
+          </div>
+          <p class="chart-sub" data-ar-key="c4.s">Fine-tuned from a drowning checkpoint, the model reaches 0.766 on UDDD's own test split and 0.812 on its drowning class. That is one split of three contiguous takes: the same swimmer, pool and cameras as its training blocks. On the project's own footage the same model scores 0.006, and 0.000 when both sides are rebuilt as matched 224 px crops.</p>
+          <div class="chart" data-chart="transfer"></div>
+        </div>
+        <figcaption><span data-ar-key="c4.cap">The capacity-matched control behind the middle bar: holding the architecture fixed and changing only the starting weights moved drowning mAP@50 by +0.267; a four-times-larger model from the same COCO start moved it by +0.010.</span><span class="src">experiments/external-datasets-2026-12/results-gpu.md</span></figcaption>
       </figure>
     </div>
 
-    <h3 style="margin-top:44px">Where the detector actually stands</h3>
-    <p class="sub" style="margin-bottom:22px">This is the part most project pages leave out. At 640 px and conf 0.25 on the validation split:</p>
-    <div class="grid2">
-      <figure style="margin:0">
-        <img src="assets/confusion_matrix.png" alt="Validation confusion matrix for the swim and drown classes" loading="lazy" />
-        <figcaption>Validation confusion matrix (rows: predicted, columns: true).</figcaption>
-      </figure>
-      <div class="card">
-        <p>Reading it honestly:</p>
-        <ul class="clean warn">
-          <li>Of all boxes the model calls <code>drown</code>, only about <strong>13 %</strong> really are drown boxes — the rest are swimmers and background.</li>
-          <li>It misses more than half of the true <code>drown</code> boxes at this confidence.</li>
-          <li>Background false positives are the dominant error, which is exactly what the low-confidence setting is designed to trade against.</li>
-        </ul>
-        <p style="margin-top:14px">That is a detector trained for 10 epochs at 320 px. It is a baseline that proves the pipeline end to end — not a model anyone should trust on an unfamiliar pool. The temporal layer is what turns this noisy signal into usable alarms, and the honest next step is a longer, higher-resolution training run.</p>
+    <figure class="wide" style="margin-top:30px">
+      <video src="assets/demo_clip.mp4" poster="assets/frame_02.jpg" controls muted loop playsinline preload="none" width="1000" height="562"></video>
+      <figcaption><span data-ar-key="vid.cap">The pipeline's own output on the benchmark clip, recorded, not a live feed: a box and a risk score per swimmer, a live frame rate and latency readout, and orange markers with elapsed timers for swimmers currently below the surface. This clip is the only footage the system has been run on.</span><span class="src">site/assets/demo_clip.mp4</span></figcaption>
+    </figure>
+
+    <div class="notes3">
+      <div class="note-box">
+        <h4 data-ar-key="k1.h">Closest approach to an alarm</h4>
+        <p style="font-size:13px;color:var(--ink-2);margin:0" data-ar-key="k1.p">Longest submersion 4.2 s against a 5.0 s warning clock. Highest smoothed drown probability 0.314 against the 0.35 high-risk line. The run finished about 0.8 s and 0.04 of probability short of its first warning.</p>
+        <div class="src mono" style="margin-top:8px">docs/EVALUATION.md</div>
+      </div>
+      <div class="note-box">
+        <h4 data-ar-key="k2.h">Identity, not fragments</h4>
+        <p style="font-size:13px;color:var(--ink-2);margin:0" data-ar-key="k2.p">76 raw ByteTrack IDs became 37 canonical swimmers, with 8 noise tracks rejected, on the same clip. Without that layer every fragmentation looks like a new person appearing and an old one vanishing.</p>
+        <div class="src mono" style="margin-top:8px">results/realtime_report_test_pool.json</div>
+      </div>
+      <div class="note-box">
+        <h4 data-ar-key="k3.h">What the clip produced</h4>
+        <p style="font-size:13px;color:var(--ink-2);margin:0" data-ar-key="k3.p">54 events: 11 submersion starts, 29 boundary exits, 14 recoveries, and zero warnings or critical alarms. The clip exercises tracking and state transitions, not the alarm path.</p>
+        <div class="src mono" style="margin-top:8px">results/realtime_report_test_pool.json</div>
       </div>
     </div>
 
-    <figure style="margin-top:30px">
-      <img src="assets/BoxPR_curve.png" alt="Precision-recall curve on the validation set" loading="lazy" />
-      <figcaption>Precision–recall curve on the validation set — the shape that produces the mAP figures above.</figcaption>
-    </figure>
+    <p class="src" style="margin-top:26px" data-ar-key="r.raw">Ultralytics' own plots, copied from <span class="mono">results/figures</span> and kept here for readers who want the originals: <a href="assets/BoxPR_curve.png">BoxPR_curve.png</a> · <a href="assets/confusion_matrix.png">confusion_matrix.png</a> · <a href="assets/realtime_benchmark_test_pool.png">realtime_benchmark_test_pool.png</a></p>
   </div>
 </section>
 
 <section id="limits">
-  <div class="wrap">
-    <h2>What this is not</h2>
-    <p class="sub">Stated plainly, because a project page that hides these is worse than one that does not exist.</p>
-    <ul class="clean warn">
-      <li><strong>No live demo.</strong> The pipeline runs from the command line over a video file, a camera or an RTSP stream. There is no hosted service, and the page does not pretend otherwise.</li>
-      <li><strong>No event-level ground truth.</strong> Alarm precision and recall are unmeasured — nobody labelled the exact moment each test clip's swimmer was in danger. Detection quality and runtime are measured; alarm accuracy is not.</li>
-      <li><strong>One pool, one camera geometry.</strong> The water region is a fixed rectangle or a colour-based auto-detection, neither validated across venues, lighting or camera angles.</li>
-      <li><strong>Hand-set thresholds.</strong> Every timer in Stage 3 was chosen from a handful of clips and reasoning, not tuned against a labelled event set.</li>
-      <li><strong>Stage 4 is untrained.</strong> The VideoMAE layer is implemented and wired in, but no fine-tuned checkpoint ships with the project, so the measured results are Stages 1–3 only.</li>
-    </ul>
-  </div>
-</section>
+  <div class="shell">
+    <div class="sec-head">
+      <div class="eyebrow" data-ar-key="l.eyebrow">Known limits</div>
+      <h2 style="margin-top:14px" data-ar-key="l.title">What this is not.</h2>
+      <p data-ar-key="l.sub">These are not caveats at the bottom of a page. They are the reason the rest of the numbers can be trusted.</p>
+    </div>
 
-<section id="team">
-  <div class="wrap">
-    <h2>Team</h2>
-    <p class="sub">Graduation project, New Ismailia National University — a five-member team.</p>
-    <div class="card">
-      <table>
-        <thead><tr><th>Member</th></tr></thead>
-        <tbody>
-          <tr><td>Antwan Gamil Fouad</td></tr>
-          <tr><td>Mohamed Mahmoud Mohamed Salem</td></tr>
-          <tr><td>Ali Khaled Raafat</td></tr>
-          <tr><td>Youssef Samer Hamdy</td></tr>
-          <tr><td>Abdelrahman Gamal Hussein</td></tr>
-        </tbody>
-      </table>
-      <p style="margin-top:16px; color:var(--muted); font-size:14.5px">
-        Per-member roles are not recorded in the repository. Source, weights and project page maintained by Mohamed Mahmoud Mohamed Salem.
-      </p>
+    <div class="limits">
+      <div class="limit">
+        <div class="fig" data-ar-key="l1.fig">Unmeasured</div>
+        <div>
+          <h3 data-ar-key="l1.t">Alarm precision and recall</h3>
+          <p data-ar-key="l1.p">There is no labelled event ground truth and no held-out footage. Every measurement in the project is a detection metric, a clip classification or a runtime figure. Nothing establishes how often the system would alarm, or on what.</p>
+          <div class="src">docs/PROJECT-REPORT.md §5, H1</div>
+        </div>
+      </div>
+      <div class="limit">
+        <div class="fig">0.006</div>
+        <div>
+          <h3 data-ar-key="l2.t">Transfer collapses</h3>
+          <p data-ar-key="l2.p">The drowning-pretrained model scores 0.766 mAP@50 on UDDD's own test split, 0.006 on the project's footage, and 0.000 when both sides are matched crops. A public dataset is not a substitute for labelled data from the pool you intend to watch.</p>
+          <div class="src">experiments/external-datasets-2026-12/results-gpu.md</div>
+        </div>
+      </div>
+      <div class="limit">
+        <div class="fig" data-ar-key="l3.fig">1 of 32</div>
+        <div>
+          <h3 data-ar-key="l3.t">The labels are clip-level</h3>
+          <p data-ar-key="l3.p">The drown label is stamped on nearly every frame of a clip that contains a drowning, not on the moment it happened. Of 32 sampled derived events, one corresponded to a swimmer actually going under; 24 did not and 7 were unclear.</p>
+          <div class="src">docs/PROJECT-REPORT.md §2.3 · docs/EVENT_ANNOTATION.md</div>
+        </div>
+      </div>
+      <div class="limit">
+        <div class="fig" data-ar-key="l4.fig">No held-out video</div>
+        <div>
+          <h3 data-ar-key="l4.t">Every video number is in-domain</h3>
+          <p data-ar-key="l4.p">The 91 clips and 48,070 frames are the label set of a public repository that rebuilds them from 82 YouTube videos. There is no second pool, no second camera and no licence for the footage.</p>
+          <div class="src">experiments/external-datasets-2026-12/reports/z5cc-labels.md</div>
+        </div>
+      </div>
+      <div class="limit">
+        <div class="fig" data-ar-key="l5.fig">Never run</div>
+        <div>
+          <h3 data-ar-key="l5.t">The incident chain has never executed</h3>
+          <p data-ar-key="l5.p">No live n8n, no real Telegram tap, no Google sheet, no mailbox, no Gemini call, and Postgres is a Python object in the tests. The SQL that carries every guarantee has not run against a server.</p>
+          <div class="src">docs/n8n-review.md · "What is still untested"</div>
+        </div>
+      </div>
+      <div class="limit">
+        <div class="fig" data-ar-key="l6.fig">Untrained</div>
+        <div>
+          <h3 data-ar-key="l6.t">The behaviour layer</h3>
+          <p data-ar-key="l6.p">Stage 4 is wired in and has no checkpoint, in the repository or anywhere else. It is the only layer that could catch a swimmer who is visible but behaving wrongly, and today it contributes nothing.</p>
+          <div class="src">docs/PROJECT-REPORT.md §5, M2</div>
+        </div>
+      </div>
     </div>
   </div>
 </section>
+
+<section id="chain">
+  <div class="shell">
+    <div class="sec-head">
+      <div class="eyebrow" data-ar-key="ch.eyebrow">The incident chain</div>
+      <h2 style="margin-top:14px" data-ar-key="ch.title">From a frame to a response, with a clock on it.</h2>
+      <p data-ar-key="ch.sub">The pipeline emits events. n8n makes them stateful: who was told, when, and what happened next.</p>
+    </div>
+
+    <div class="chain">
+      <div class="chain-step">
+        <div class="n">01</div>
+        <h3 data-ar-key="ch1.t">Hand-off</h3>
+        <p data-ar-key="ch1.p">One payload per event, posted off the video thread: incident id, swimmer, box, pool zone, cropped frame and a signed acknowledgement token. A warning and the alarm that follows share one incident, so the escalation clock does not restart.</p>
+        <span class="node">src/incident_emitter.py</span>
+      </div>
+      <div class="chain-step">
+        <div class="n">02</div>
+        <h3 data-ar-key="ch2.t">Log</h3>
+        <p data-ar-key="ch2.p">Postgres is the ledger and the authority. The Google Sheet is a projection of it: if Google is slow the row lands late, and a failed write leaves a flag a retry can repair.</p>
+        <span class="node">Ledger: upsert incident · Sheets: append OPEN</span>
+      </div>
+      <div class="chain-step">
+        <div class="n">03</div>
+        <h3 data-ar-key="ch3.t">Alert</h3>
+        <p data-ar-key="ch3.p">The lifeguard gets the frame, the swimmer id, the pool zone and an inline button carrying the signed token. The button is the only thing that can acknowledge an incident.</p>
+        <span class="node">Telegram: send alert · ack:&lt;incident&gt;:&lt;signature&gt;</span>
+      </div>
+      <div class="chain-step">
+        <div class="n">04</div>
+        <h3 data-ar-key="ch4.t">Escalate</h3>
+        <p data-ar-key="ch4.p">If nobody acknowledges within the window and the swimmer has not surfaced, the supervisor chat and mailbox get the incident. One SQL statement decides who pages, so the timer and the watchdog cannot both do it.</p>
+        <span class="node">UPDATE … WHERE status = 'OPEN'</span>
+      </div>
+      <div class="chain-step">
+        <div class="n">05</div>
+        <h3 data-ar-key="ch5.t">Close</h3>
+        <p data-ar-key="ch5.p">The tap records a response time, Gemini writes a summary, the row closes and the report is emailed. A tap after escalation is kept as CLOSED_LATE_ACK with both timestamps and no second page.</p>
+        <span class="node">Ledger: claim ack · Gmail: closing report</span>
+      </div>
+      <div class="chain-step">
+        <div class="n">06</div>
+        <h3 data-ar-key="ch6.t">Summarise</h3>
+        <p data-ar-key="ch6.p">When a run ends, one summary of the key events is emailed. That is the whole of the chain: nothing in it decides whether an alarm was correct.</p>
+        <span class="node">Gemini: run summary · Gmail: run summary</span>
+      </div>
+    </div>
+
+    <div class="chain-note">
+      <div class="note-box">
+        <h4 data-ar-key="ch.p1h">Proven by tests</h4>
+        <ul>
+          <li data-ar-key="ch.p1a">Escalation fires at 8.000 s and not at 7.999 s.</li>
+          <li data-ar-key="ch.p1b">The wait and the watchdog page once between them.</li>
+          <li data-ar-key="ch.p1c">Forged, replayed and expired acknowledgement links are refused, and so is an acknowledgement from the wrong chat.</li>
+          <li data-ar-key="ch.p1d">A Gemini outage still closes the incident; a full queue pages instead of dropping.</li>
+        </ul>
+      </div>
+      <div class="note-box">
+        <h4 data-ar-key="ch.p2h">Never executed</h4>
+        <ul>
+          <li data-ar-key="ch.p2a">No live n8n instance has imported the workflow.</li>
+          <li data-ar-key="ch.p2b">No real Telegram bot has sent an alert or received a tap.</li>
+          <li data-ar-key="ch.p2c">No Postgres, sheet, mailbox or Gemini call; WhatsApp has never run.</li>
+          <li data-ar-key="ch.p2d">No process has been killed mid-window to test the watchdog.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="audience">
+  <div class="shell">
+    <div class="sec-head">
+      <div class="eyebrow" data-ar-key="a.eyebrow">Who it is for</div>
+      <h2 style="margin-top:14px" data-ar-key="a.title">A research instrument, not a guard.</h2>
+    </div>
+    <div class="aud-grid">
+      <div class="aud">
+        <h3 data-ar-key="a1.t">Pool operators</h3>
+        <p data-ar-key="a1.p">As a way to see what a camera can and cannot tell you about a pool, before spending money on anything that claims to.</p>
+      </div>
+      <div class="aud">
+        <h3 data-ar-key="a2.t">Lifeguard supervisors</h3>
+        <p data-ar-key="a2.p">As a study of response times and escalation: who is told, how fast, and what happens when nobody taps the button.</p>
+      </div>
+      <div class="aud">
+        <h3 data-ar-key="a3.t">Research teams</h3>
+        <p data-ar-key="a3.p">As a worked example of measuring honestly: leak-free splits, a capacity-matched control, and the negative result published beside the positive one.</p>
+      </div>
+    </div>
+    <div class="notice" style="margin-top:24px">
+      <span class="ico" aria-hidden="true">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 8v5M12 16.5v.5"/><circle cx="12" cy="12" r="9"/></svg>
+      </span>
+      <div data-ar-key="a.not">Not for unattended supervision, not for certification, and not a replacement for a lifeguard. Nobody should watch a pool through this system.</div>
+    </div>
+  </div>
+</section>
+
+<section style="border-bottom:0;padding-bottom:0">
+  <div class="shell">
+    <div class="cta-band">
+      <div class="t">
+        <h2 data-ar-key="cta.t">Open the console.</h2>
+        <p data-ar-key="cta.p">A replay of the recorded benchmark run, a schematic pool view and a labelled escalation drill. Sample data throughout, no live service and no real alerts.</p>
+      </div>
+      <a class="btn btn-solid" href="app.html">
+        <span data-ar-key="cta.b">Enter the console</span>
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" class="arrow-ico"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+      </a>
+    </div>
+  </div>
+</section>
+
+</main>
 
 <footer>
-  <div class="wrap">
-    <div>
-      Built with PyTorch, Ultralytics and OpenCV. Detector: YOLO26n · Tracking: ByteTrack · Behaviour: VideoMAE.
+  <div class="shell">
+    <div class="foot-grid">
+      <div>
+        <div class="brand" style="margin-bottom:12px">
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" style="width:20px;height:20px;color:var(--accent)"><path d="M2.5 8.5h19" stroke="currentColor" stroke-width="1.7"/><circle cx="12" cy="16" r="3.1" fill="currentColor"/></svg>
+          <span class="brand-name">NAJAT</span>
+        </div>
+        <p style="max-width:34ch;font-size:13px;line-height:1.6" data-ar-key="f.about">A graduation project from New Ismailia National University: a computer-vision pipeline for pool footage, and an honest account of what it measures.</p>
+      </div>
+      <div>
+        <h4 data-ar-key="f.team">Team</h4>
+        <ul>
+          <li>Antwan Gamil Fouad</li>
+          <li>Mohamed Mahmoud Mohamed Salem</li>
+          <li>Ali Khaled Raafat</li>
+          <li>Youssef Samer Hamdy</li>
+          <li>Abdelrahman Gamal Hussein</li>
+        </ul>
+      </div>
+      <div>
+        <h4 data-ar-key="f.docs">Documents</h4>
+        <ul>
+          <li><a href="https://github.com/MohamedMahmoud1-alt/drowning-detection">Repository</a></li>
+          <li><a href="https://github.com/MohamedMahmoud1-alt/drowning-detection/blob/main/docs/PROJECT-REPORT.md" data-ar-key="f.report">Project report</a></li>
+          <li><a href="https://github.com/MohamedMahmoud1-alt/drowning-detection/blob/main/docs/EVALUATION.md" data-ar-key="f.eval">Evaluation</a></li>
+          <li><a href="https://github.com/MohamedMahmoud1-alt/drowning-detection/blob/main/docs/n8n-review.md" data-ar-key="f.chain">Incident chain review</a></li>
+        </ul>
+      </div>
     </div>
-    <div>
-      <a href="https://github.com/MohamedMahmoud1-alt/drowning-detection">Source</a> ·
-      <a href="https://github.com/MohamedMahmoud1-alt/drowning-detection/blob/main/docs/EVALUATION.md">Evaluation</a> ·
-      <a href="https://github.com/MohamedMahmoud1-alt/drowning-detection/blob/main/docs/DATA.md">Data</a>
+    <div class="foot-bottom">
+      <span data-ar-key="f.note">Research prototype. The training footage is third-party and its licence is unresolved, so the clip on this page may not be redistributable.</span>
+      <span class="mono">NAJAT · 2026</span>
     </div>
   </div>
 </footer>
 
+<script src="assets/js/data.js"></script>
+<script src="assets/js/i18n.js"></script>
+<script src="assets/js/charts.js"></script>
+<script src="assets/js/ui.js"></script>
+<script>NAJAT.boot({});</script>
 </body>
 </html>

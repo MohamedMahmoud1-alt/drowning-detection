@@ -1,0 +1,455 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr" data-theme="dark" data-title-key="app.page.title">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>NAJAT console — recorded run</title>
+<meta name="description" content="A replay console for the NAJAT research prototype: recorded benchmark run, schematic pool view, incident log and an escalation drill. Simulation only." />
+<meta name="robots" content="noindex" />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='5' fill='%230E6B72'/%3E%3Cpath d='M4 9h16' stroke='%23fff' stroke-width='1.6'/%3E%3Ccircle cx='12' cy='16' r='3' fill='%23fff'/%3E%3C/svg%3E" />
+<link rel="stylesheet" href="assets/fonts/fonts.css" />
+<link rel="stylesheet" href="assets/css/site.css" />
+<script>
+(function(){
+  try{
+    var q=new URLSearchParams(location.search);
+    var qt=q.get('theme'), ql=q.get('lang');
+    if(qt==='dark'||qt==='light') localStorage.setItem('najat-theme',qt);
+    if(ql==='ar'||ql==='en') localStorage.setItem('najat-lang',ql);
+    var s=localStorage.getItem('najat-theme');
+    var d=window.matchMedia('(prefers-color-scheme: dark)').matches;
+    document.documentElement.setAttribute('data-theme', s || (d?'dark':'light'));
+    var l=localStorage.getItem('najat-lang') || 'en';
+    document.documentElement.setAttribute('lang', l);
+    document.documentElement.setAttribute('dir', l==='ar'?'rtl':'ltr');
+  }catch(e){}
+})();
+</script>
+</head>
+<body class="app-body">
+
+<div class="app">
+
+  <aside class="side">
+    <a class="brand" href="index.html">
+      <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" style="width:20px;height:20px;color:var(--accent)"><path d="M2.5 8.5h19" stroke="currentColor" stroke-width="1.7"/><circle cx="12" cy="16" r="3.1" fill="currentColor"/></svg>
+      <span class="brand-name">NAJAT</span>
+    </a>
+    <div class="side-group" data-ar-key="app.group">Console</div>
+    <nav class="side-nav" aria-label="Console screens">
+      <button class="side-link" data-go="detection">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="3" y="5" width="18" height="12" rx="2"/><path d="M8 21h8"/></svg>
+        <span data-ar-key="app.nav.det">Detection</span>
+      </button>
+      <button class="side-link" data-go="pool">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M2 12c2 0 2-1.5 4-1.5S8 12 10 12s2-1.5 4-1.5S16 12 18 12s2-1.5 4-1.5"/><path d="M2 17c2 0 2-1.5 4-1.5S8 17 10 17s2-1.5 4-1.5S16 17 18 17s2-1.5 4-1.5"/></svg>
+        <span data-ar-key="app.nav.pool">Pool view</span>
+      </button>
+      <button class="side-link" data-go="incidents">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
+        <span data-ar-key="app.nav.inc">Incidents</span>
+      </button>
+      <button class="side-link" data-go="chain">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M6 18V8a3 3 0 0 1 3-3h6"/><path d="M12 2l3 3-3 3"/><path d="M18 6v10a3 3 0 0 1-3 3H9"/><path d="M12 22l-3-3 3-3"/></svg>
+        <span data-ar-key="app.nav.chain">Escalation</span>
+      </button>
+      <button class="side-link" data-go="model">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>
+        <span data-ar-key="app.nav.model">Detector</span>
+      </button>
+    </nav>
+    <div class="side-foot">
+      <div class="status">
+        <b data-ar-key="app.side.t">Simulation only</b>
+        <span data-ar-key="app.side.d">Recorded and sample data. No camera, no lifeguard and no message: nothing here reaches a real person.</span>
+      </div>
+      <a class="side-exit" href="index.html">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+        <span data-ar-key="app.back">Back to the cover</span>
+      </a>
+    </div>
+  </aside>
+
+  <div class="main">
+    <header class="appbar">
+      <div class="crumbs">
+        <span data-ar-key="app.crumb">Console</span>
+        <span class="sep">/</span>
+        <span class="cur" data-screen-title data-ar-key="app.nav.det">Detection</span>
+      </div>
+      <div class="appbar-actions">
+        <span class="chip chip-alert" title="Simulation">
+          <span class="chip-dot"></span><span data-ar-key="app.sim">Simulation · no live service</span>
+        </span>
+        <div class="seg" role="group" aria-label="Language">
+          <button type="button" data-lang-btn="en" aria-pressed="true">EN</button>
+          <button type="button" data-lang-btn="ar" aria-pressed="false">ع</button>
+        </div>
+        <button class="icon-btn" type="button" data-theme-btn aria-label="Switch theme"></button>
+        <a class="btn btn-sm" href="index.html" data-ar-key="app.cover">Cover</a>
+      </div>
+    </header>
+
+    <div class="screens">
+
+      <!-- ============ DETECTION ============ -->
+      <section class="screen is-on" data-screen="detection">
+        <div class="screen-head">
+          <div>
+            <h1 data-ar-key="app.det.h">Detection replay</h1>
+            <p data-ar-key="app.det.sub">The recorded benchmark run, frame by frame. Every readout on this screen is the run's own telemetry; there is no camera behind it.</p>
+          </div>
+          <div class="spacer"></div>
+          <span class="chip"><span data-ar-key="app.det.chip">524 frames · 17.4 s · one T4</span></span>
+        </div>
+
+        <div class="grid-det">
+          <div class="panel">
+            <div class="panel-head">
+              <h2 data-ar-key="app.det.cam">Pool cam 01 — recorded</h2>
+              <div class="right"><span class="chip chip-warn"><span data-ar-key="app.det.rec">Replay</span></span></div>
+            </div>
+            <div class="cam">
+              <img src="assets/frame_02.jpg" width="1000" height="468" alt="Recorded pipeline output with swimmer boxes and submerged markers" data-ar-alt="app.det.alt" />
+              <div class="cam-overlay">
+                <div class="cam-tag"><span class="live"></span><span data-ar-key="app.det.tag">Replay · not live</span></div>
+                <div class="cam-clock" data-clock>00:08.0</div>
+              </div>
+            </div>
+            <div class="timeline">
+              <div class="tl-track" data-track role="slider" tabindex="0" aria-label="Replay position" aria-valuemin="0" aria-valuemax="524" aria-valuenow="0">
+                <div class="tl-progress" data-progress></div>
+              </div>
+              <div class="tl-meta">
+                <span>0.0 s</span>
+                <span data-ar-key="app.det.ticks">54 events · 11 submersions · 0 alarms</span>
+                <span>17.4 s</span>
+              </div>
+              <div class="tl-controls">
+                <button class="btn btn-sm btn-solid" type="button" data-play data-ar-key="app.det.play">Play</button>
+                <button class="btn btn-sm" type="button" data-speed>1×</button>
+                <span class="tl-time" data-time>0.00 s</span>
+                <span class="tl-time" data-frame style="margin-inline-start:auto">frame 0</span>
+              </div>
+            </div>
+            <div class="cam-caption" data-ar-key="app.det.cap">The boxes, scores and submerged markers in the frame are drawn by the pipeline itself. The timeline marks the 54 events it emitted.</div>
+          </div>
+
+          <div>
+            <div class="kpis">
+              <div class="kpi">
+                <div class="k" data-ar-key="app.kpi.active">Tracked swimmers</div>
+                <div class="v"><span data-v-active>9</span></div>
+                <div class="d" data-ar-key="app.kpi.active.d">in frame at this moment</div>
+              </div>
+              <div class="kpi">
+                <div class="k" data-ar-key="app.kpi.sub">Below surface</div>
+                <div class="v"><span data-v-sub>0</span></div>
+                <div class="d" data-ar-key="app.kpi.sub.d">submerged at this moment</div>
+              </div>
+              <div class="kpi">
+                <div class="k" data-ar-key="app.kpi.lat">Frame latency</div>
+                <div class="v"><span data-v-lat>18.4</span><span class="u">ms</span></div>
+                <div class="d" data-ar-key="app.kpi.lat.d">end to end, this frame</div>
+              </div>
+              <div class="kpi">
+                <div class="k" data-ar-key="app.kpi.fps">Instant rate</div>
+                <div class="v"><span data-v-fps>54.3</span><span class="u">fps</span></div>
+                <div class="d" data-ar-key="app.kpi.fps.d">instantaneous, this frame</div>
+              </div>
+            </div>
+
+            <div class="panel" style="margin-top:16px">
+              <div class="panel-head">
+                <h2 data-ar-key="app.spark.t">Latency over the run</h2>
+                <div class="right"><span class="mono" data-ar-key="app.spark.u">ms</span></div>
+              </div>
+              <div class="panel-body">
+                <div data-spark></div>
+                <div class="panel-foot" style="border:0;padding:8px 0 0">
+                  <span data-ar-key="app.spark.cap">Mean 19.69 ms · p95 20.94 ms · budget 33.3 ms</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="notice info" style="margin-top:16px">
+              <span class="ico" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 8v5M12 16.5v.5"/><circle cx="12" cy="12" r="9"/></svg></span>
+              <div data-ar-key="app.det.note">On this run no alarm of any severity fired. The closest call was a 4.2 s submersion against a 5.0 s warning clock.</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel stream">
+          <div class="panel-head">
+            <h2 data-ar-key="app.stream.h">Event stream</h2>
+            <div class="right"><span class="chip" data-ar-key="app.stream.chip">0 alarms</span></div>
+          </div>
+          <div data-stream>
+            <div class="stream-empty" data-ar-key="app.stream.empty">Press play, or drag the timeline, to read the events as the run produced them.</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ POOL ============ -->
+      <section class="screen" data-screen="pool">
+        <div class="screen-head">
+          <div>
+            <h1 data-ar-key="app.pool.h">Pool view</h1>
+            <p data-ar-key="app.pool.sub">A schematic of the six lanes. Positions are illustrative; every state, timer and score comes from the run's per-swimmer summary.</p>
+          </div>
+          <div class="spacer"></div>
+          <span class="chip chip-warn" data-ar-key="app.pool.chip">Schematic</span>
+        </div>
+
+        <div class="pool-grid">
+          <div class="panel">
+            <div class="panel-head">
+              <h2 data-ar-key="app.pool.panel">Lanes 1–6 · 12 of 37 swimmers</h2>
+              <div class="right"><span class="mono">end of run</span></div>
+            </div>
+            <div class="pool-wrap">
+              <svg class="pool-svg" data-pool viewBox="0 0 640 300" role="img" aria-label="Schematic pool with swimmer markers"></svg>
+            </div>
+            <div class="pool-legend">
+              <span><i style="background:var(--ok)"></i><span data-ar-key="app.legend.active">Active</span></span>
+              <span><i style="background:var(--warn)"></i><span data-ar-key="app.legend.sub">Submerged</span></span>
+              <span><i style="background:var(--ink-3)"></i><span data-ar-key="app.legend.out">Exited or occluded</span></span>
+            </div>
+            <div class="panel-foot" data-ar-key="app.pool.foot">Markers are placed for legibility, not from the frame. Select one to read its recorded numbers.</div>
+          </div>
+
+          <div class="panel detail" data-detail>
+            <div class="panel-head"><h2 data-ar-key="app.pool.sel">Swimmer</h2><div class="right"><span class="mono" data-detail-id>#28</span></div></div>
+            <div class="panel-body" data-detail-body></div>
+          </div>
+        </div>
+
+        <div class="panel" style="margin-top:16px">
+          <div class="panel-head">
+            <h2 data-ar-key="app.pool.all">All 37 canonical swimmers</h2>
+            <div class="right"><span class="mono" data-ar-key="app.pool.allu">end of run</span></div>
+          </div>
+          <div class="tbl-wrap">
+            <table class="tbl" data-swimmers>
+              <thead><tr>
+                <th data-ar-key="app.th.id">ID</th>
+                <th data-ar-key="app.th.maxsub">Longest submersion</th>
+                <th data-ar-key="app.th.ema">Peak drown score</th>
+                <th data-ar-key="app.th.drown">Drown frames</th>
+                <th data-ar-key="app.th.visible">Visible</th>
+                <th data-ar-key="app.th.status">Final state</th>
+              </tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ INCIDENTS ============ -->
+      <section class="screen" data-screen="incidents">
+        <div class="screen-head">
+          <div>
+            <h1 data-ar-key="app.inc.h">Incident log</h1>
+            <p data-ar-key="app.inc.sub">Episodes reconstructed from the run's own events, plus the incidents your own drill runs create in this browser.</p>
+          </div>
+          <div class="spacer"></div>
+          <div class="tabs" role="group">
+            <button type="button" data-inc-tab="replay" aria-pressed="true" data-ar-key="app.inc.t1">Replay incidents</button>
+            <button type="button" data-inc-tab="drill" aria-pressed="false" data-ar-key="app.inc.t2">Drill incidents</button>
+          </div>
+        </div>
+
+        <div class="notice" style="margin-bottom:16px">
+          <span class="ico" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 8v5M12 16.5v.5"/><circle cx="12" cy="12" r="9"/></svg></span>
+          <div data-ar-key="app.inc.notice">This run produced 0 warnings and 0 critical alarms, so no incident ever reached the alert path. The rows below are submersion episodes the pipeline tracked, not alerts it sent.</div>
+        </div>
+
+        <div class="panel" data-inc-panel="replay">
+          <div class="panel-head">
+            <h2 data-ar-key="app.inc.h1">Submersion episodes, derived from 54 events</h2>
+            <div class="right"><span class="chip" data-ar-key="app.inc.h1c">no alarm fired</span></div>
+          </div>
+          <div class="tbl-wrap">
+            <table class="tbl" data-episodes>
+              <thead><tr>
+                <th data-ar-key="app.th.ep">Episode</th>
+                <th data-ar-key="app.th.sw">Swimmer</th>
+                <th data-ar-key="app.th.open">Opened</th>
+                <th data-ar-key="app.th.dur">Under</th>
+                <th data-ar-key="app.th.out">Outcome</th>
+                <th data-ar-key="app.th.alarm">Alarm</th>
+                <th data-ar-key="app.th.resp">Response</th>
+              </tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+          <div class="panel-foot" data-ar-key="app.inc.foot">Response time is only meaningful once an alarm is dispatched. No alarm was, so the column stays empty.</div>
+        </div>
+
+        <div class="panel" data-inc-panel="drill" hidden>
+          <div class="panel-head">
+            <h2 data-ar-key="app.inc.h2">Incidents created by your drills</h2>
+            <div class="right"><span class="chip chip-accent" data-ar-key="app.inc.h2c">this browser only</span></div>
+          </div>
+          <div class="tbl-wrap">
+            <table class="tbl" data-drill-table>
+              <thead><tr>
+                <th data-ar-key="app.th.ep">Episode</th>
+                <th data-ar-key="app.th.sw">Swimmer</th>
+                <th data-ar-key="app.th.open">Opened</th>
+                <th data-ar-key="app.th.dur">Under</th>
+                <th data-ar-key="app.th.out">Outcome</th>
+                <th data-ar-key="app.th.alarm">Alarm</th>
+                <th data-ar-key="app.th.resp">Response</th>
+              </tr></thead>
+              <tbody><tr><td colspan="7"><div class="stream-empty" data-ar-key="app.inc.empty">No drill yet. Run one on the escalation screen; it is simulated in this page and contacts nobody.</div></td></tr></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ CHAIN ============ -->
+      <section class="screen" data-screen="chain">
+        <div class="screen-head">
+          <div>
+            <h1 data-ar-key="app.chain.h">Alert and escalation</h1>
+            <p data-ar-key="app.chain.sub">How an incident moves once the pipeline raises one, and a drill you can run. The drill is simulated in this page: no bot, no mailbox, no webhook, no person.</p>
+          </div>
+          <div class="spacer"></div>
+          <span class="chip chip-alert"><span class="chip-dot"></span><span data-ar-key="app.chain.chip">Nothing is sent</span></span>
+        </div>
+
+        <div class="chain-app">
+          <div class="panel">
+            <div class="panel-head"><h2 data-ar-key="app.chain.flow">The chain, step by step</h2><div class="right"><span class="mono">integrations/n8n/</span></div></div>
+            <div class="panel-body">
+              <div class="flow-list" data-flow>
+                <div class="flow-item"><div class="idx">1</div><div><h3 data-ar-key="ch1.t">Hand-off</h3><p data-ar-key="app.chain.s1">One payload per event, posted off the video thread, with the incident id, the swimmer, the pool zone and a signed token.</p><span class="node">src/incident_emitter.py</span></div></div>
+                <div class="flow-item"><div class="idx">2</div><div><h3 data-ar-key="ch2.t">Log</h3><p data-ar-key="app.chain.s2">Postgres claims the event once; the Google Sheet follows it. A duplicate delivery is deduplicated, not re-alerted.</p><span class="node">Ledger: claim event</span></div></div>
+                <div class="flow-item"><div class="idx">3</div><div><h3 data-ar-key="ch3.t">Alert</h3><p data-ar-key="app.chain.s3">The lifeguard gets the frame, the swimmer and an inline button carrying the signed token.</p><span class="node">Telegram: send alert</span></div></div>
+                <div class="flow-item"><div class="idx">4</div><div><h3 data-ar-key="ch4.t">Escalate</h3><p data-ar-key="app.chain.s4">If nobody acknowledges inside the window and the swimmer has not surfaced, the supervisor chat and mailbox are paged once.</p><span class="node">UPDATE … WHERE status = 'OPEN'</span></div></div>
+                <div class="flow-item"><div class="idx">5</div><div><h3 data-ar-key="ch5.t">Close</h3><p data-ar-key="app.chain.s5">The tap records a response time and closes the row. A tap after escalation is kept as CLOSED_LATE_ACK.</p><span class="node">Ledger: claim ack</span></div></div>
+                <div class="flow-item"><div class="idx">6</div><div><h3 data-ar-key="ch6.t">Summarise</h3><p data-ar-key="app.chain.s6">A summary of the incident, and one of the run, are written and emailed.</p><span class="node">Gemini · Gmail</span></div></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-head">
+              <h2 data-ar-key="app.drill.h">Escalation drill</h2>
+              <div class="right"><span class="chip chip-accent" data-ar-key="app.drill.chip">local simulation</span></div>
+            </div>
+            <div class="panel-body drill">
+              <div class="drill-clock" data-drill-clock>15.0</div>
+              <div class="drill-state"><span class="chip" data-drill-badge data-ar-key="app.drill.idle">idle</span><span data-drill-msg data-ar-key="app.drill.idlemsg">Start a drill to watch a 15 s escalation window.</span></div>
+              <div class="drill-actions">
+                <button class="btn btn-sm btn-solid" type="button" data-drill-start data-ar-key="app.drill.start">Start drill</button>
+                <button class="btn btn-sm" type="button" data-drill-ack disabled data-ar-key="app.drill.ack">Acknowledge</button>
+                <button class="btn btn-sm" type="button" data-drill-reset data-ar-key="app.drill.reset">Reset</button>
+              </div>
+              <div class="drill-log" data-drill-log>
+                <div><span class="tt">—</span><span data-ar-key="app.drill.log0">No drill running.</span></div>
+              </div>
+              <div class="panel-foot" style="border:0;padding:0">
+                <span data-ar-key="app.drill.foot">The window is the deploy template's 15 s, played at 3× so the drill does not take a minute. Nothing leaves this page.</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="chain-note" style="margin-top:16px">
+          <div class="note-box">
+            <h4 data-ar-key="ch.p1h">Proven by tests</h4>
+            <ul>
+              <li data-ar-key="ch.p1a">Escalation fires at 8.000 s and not at 7.999 s.</li>
+              <li data-ar-key="ch.p1b">The wait and the watchdog page once between them.</li>
+              <li data-ar-key="ch.p1c">Forged, replayed and expired links are refused, and so is an acknowledgement from the wrong chat.</li>
+              <li data-ar-key="ch.p1d">A Gemini outage still closes the incident; a full queue pages instead of dropping.</li>
+            </ul>
+          </div>
+          <div class="note-box">
+            <h4 data-ar-key="ch.p2h">Never executed</h4>
+            <ul>
+              <li data-ar-key="ch.p2a">No live n8n instance has imported the workflow.</li>
+              <li data-ar-key="ch.p2b">No real Telegram bot has sent an alert or received a tap.</li>
+              <li data-ar-key="ch.p2c">No Postgres, sheet, mailbox or Gemini call; WhatsApp has never run.</li>
+              <li data-ar-key="ch.p2d">No process has been killed mid-window to test the watchdog.</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ MODEL ============ -->
+      <section class="screen" data-screen="model">
+        <div class="screen-head">
+          <div>
+            <h1 data-ar-key="app.model.h">Detector</h1>
+            <p data-ar-key="app.model.sub">What the model measures, on the split it was measured on. These are detection metrics; none of them is an alarm rate.</p>
+          </div>
+          <div class="spacer"></div>
+          <span class="chip" data-ar-key="app.model.chip">YOLO26n · 2.56 M params</span>
+        </div>
+
+        <div class="model-grid">
+          <div>
+            <div class="stat-list">
+              <div class="s"><div class="k" data-ar-key="app.m.params">Parameters</div><div class="v">2,561,683</div><div class="src">results/model_summary.json</div></div>
+              <div class="s"><div class="k" data-ar-key="app.m.size">Checkpoint</div><div class="v">5.41 MB</div><div class="src">results/model_summary.json</div></div>
+              <div class="s"><div class="k" data-ar-key="app.m.map">mAP@50, best epoch</div><div class="v">0.349</div><div class="src">results/training_results.csv</div></div>
+              <div class="s"><div class="k" data-ar-key="app.m.recall">Drown recall</div><div class="v">43.9 %</div><div class="src">docs/EVALUATION.md</div></div>
+              <div class="s"><div class="k" data-ar-key="app.m.prec">Drown precision</div><div class="v">12.9 %</div><div class="src">docs/EVALUATION.md</div></div>
+              <div class="s"><div class="k" data-ar-key="app.m.speed">Throughput</div><div class="v">53.2 fps</div><div class="src">results/realtime_report_test_pool.json</div></div>
+            </div>
+
+            <div class="panel" style="margin-top:16px">
+              <div class="panel-head">
+                <h2 data-ar-key="app.m.matrix">Validation confusion matrix</h2>
+                <div class="right"><span class="mono">conf 0.25</span></div>
+              </div>
+              <div class="panel-body">
+                <div class="matrix" data-matrix></div>
+                <div class="panel-foot" style="border:0;padding:8px 0 0" data-ar-key="app.m.matrixcap">Rows are what the model predicted, columns what the boxes really were. Counts from docs/EVALUATION.md.</div>
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <div class="chart-card">
+              <div class="chart-head">
+                <h3 data-ar-key="c1.t">Detector quality over the ten training epochs</h3>
+                <span class="unit" data-ar-key="c1.u">mAP@50 · validation split</span>
+              </div>
+              <div class="chart" data-chart="training"></div>
+              <div class="panel-foot" style="border:0;padding:6px 0 0"><span class="mono">results/training_results.csv</span></div>
+            </div>
+
+            <div class="chart-card" style="margin-top:16px">
+              <div class="chart-head">
+                <h3 data-ar-key="c2.t">Per class, at conf 0.25</h3>
+                <span class="unit" data-ar-key="c2.u">percent</span>
+              </div>
+              <div class="chart" data-chart="perclass"></div>
+              <div class="panel-foot" style="border:0;padding:6px 0 0"><span class="mono">docs/EVALUATION.md</span></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="notice" style="margin-top:16px">
+          <span class="ico" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 8v5M12 16.5v.5"/><circle cx="12" cy="12" r="9"/></svg></span>
+          <div data-ar-key="app.m.notice">Alarm precision and recall are not measured anywhere in this project, and these detection metrics do not stand in for them. On UDDD's own test split a drowning-pretrained model reaches 0.812 mAP@50 for the drowning class; on the project's own footage the same model scores 0.006, and 0.000 with matched crops.</div>
+        </div>
+      </section>
+
+    </div>
+  </div>
+</div>
+
+<script src="assets/js/data.js"></script>
+<script src="assets/js/i18n.js"></script>
+<script src="assets/js/charts.js"></script>
+<script src="assets/js/ui.js"></script>
+<script src="assets/js/app.js"></script>
+<script>NAJAT.boot({ onLang: function(){ if (window.APP) window.APP.onLang(); } });</script>
+</body>
+</html>
