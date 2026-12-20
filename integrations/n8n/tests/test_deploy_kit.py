@@ -203,7 +203,10 @@ class DeployKitTestCase(unittest.TestCase):
 
     # -- static checks ------------------------------------------------------
     def test_the_compose_file_and_the_template_agree(self) -> None:
-        import yaml
+        try:
+            import yaml
+        except ImportError:                    # PyYAML is not in requirements.txt
+            self.skipTest("PyYAML is not installed; this static check needs a YAML parser")
 
         compose = yaml.safe_load((DEPLOY / "docker-compose.yml").read_text())
         template = (DEPLOY / "env.template").read_text()
