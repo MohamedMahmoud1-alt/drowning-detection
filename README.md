@@ -169,7 +169,7 @@ Each message carries the swimmer ID, the risk level, the event type, a wall-cloc
 **Setup.**
 
 1. In Telegram, message [@BotFather](https://t.me/BotFather), send `/newbot`, and keep the token it returns.
-2. Send your new bot any message (a bot cannot open a chat first), then read the chat id:
+2. Send your new bot any message (a bot cannot open a chat first), then read the chat id. The project's own alert chat is `8803615964`:
 
    ```bash
    curl -s "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/getUpdates" \
