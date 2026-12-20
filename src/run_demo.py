@@ -28,7 +28,9 @@ SRC_DIR = Path(__file__).resolve().parent
 REPO_ROOT = SRC_DIR.parent
 sys.path.insert(0, str(SRC_DIR))
 
-from realtime_pipeline import RealtimeDrowningPipeline, TelegramAlerter  # noqa: E402
+# realtime_pipeline is imported inside main(), not here: it pulls in torch and
+# ultralytics, and importing it at module level made `--help` fail on any machine
+# without the GPU stack instead of printing the options.
 
 DEFAULT_TRACKER = REPO_ROOT / "configs" / "pool_bytetrack.yaml"
 
@@ -39,12 +41,23 @@ FULL_FRAME_ROI = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]
 
 
 def parse_roi(text: str) -> List[tuple]:
-    points = []
-    for pair in text.replace(",", " ").split():
-        x, y = pair.split(":")
-        points.append((float(x), float(y)))
+    """Parse a normalised polygon written either as ``x:y x:y ...`` or ``x,y x,y ...``.
+
+    Both separators are accepted. The help text has always shown the comma form
+    while the parser only split on ``:``, so following the documented example
+    raised ValueError instead of parsing.
+    """
+    try:
+        values = [float(token) for token in text.replace(",", " ").replace(":", " ").split()]
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(f"--roi contains a value that is not a number: {exc}") from exc
+    if len(values) % 2:
+        raise argparse.ArgumentTypeError("--roi needs an even number of coordinates (x and y per point)")
+    points = list(zip(values[0::2], values[1::2]))
     if len(points) < 3:
-        raise argparse.ArgumentTypeError("--roi needs at least 3 points, e.g. 0.1:0.2 0.9:0.2 0.9:0.9")
+        raise argparse.ArgumentTypeError(
+            "--roi needs at least 3 points, e.g. --roi \"0.1,0.2 0.9,0.2 0.9,0.9\" or --roi \"0.1:0.2 0.9:0.2 0.9:0.9\""
+        )
     return points
 
 
@@ -54,7 +67,10 @@ def main() -> int:
     ap.add_argument("--source", required=True, help="video file, camera index, or rtsp/http URL")
     ap.add_argument("--tracker", default=str(DEFAULT_TRACKER), help="ByteTrack config (default: configs/pool_bytetrack.yaml)")
     ap.add_argument("--behavior-model", default=None, help="VideoMAE checkpoint directory to enable Stage 4")
-    ap.add_argument("--roi", type=parse_roi, default=None, help='water polygon as "x1:y1 x2:y2 ..." normalised coordinates')
+    ap.add_argument(
+        "--roi", type=parse_roi, default=None,
+        help='water polygon in normalised coordinates, "x1,y1 x2,y2 ..." (colons work too)',
+    )
     ap.add_argument("--auto-roi", action="store_true", help="detect the water polygon by colour segmentation")
     ap.add_argument("--imgsz", type=int, default=640)
     ap.add_argument("--conf", type=float, default=0.18)
@@ -65,6 +81,9 @@ def main() -> int:
     ap.add_argument("--display", action="store_true", help="show the annotated stream in a window")
     ap.add_argument("--no-alerts", action="store_true", help="disable Telegram phone alerts even if the env vars are set")
     args = ap.parse_args()
+
+    # Imported after argparse so that --help works without torch and ultralytics.
+    from realtime_pipeline import RealtimeDrowningPipeline, TelegramAlerter
 
     source: Union[int, str] = int(args.source) if args.source.isdigit() else args.source
 
