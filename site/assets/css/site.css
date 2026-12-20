@@ -191,7 +191,7 @@ html[lang="ar"] .chip{font-family:var(--font-ar);letter-spacing:0;text-transform
 [data-theme="dark"] .mk .mk-l{display:none}
 [data-theme="dark"] .mk .mk-d{display:block}
 .brand-sep{width:1px;height:16px;background:var(--line-2);margin-inline-start:6px;flex:0 0 auto}
-.brand .brand-mk{width:30px;height:30px;margin-inline-start:8px}
+.brand .brand-mk{width:46px;height:46px;margin-inline-start:10px}
 .inst-marks{display:flex;align-items:center;gap:14px;margin-bottom:14px}
 .inst-marks .mk{width:46px;height:46px}
 .inst-name{font-size:10.5px;letter-spacing:.07em;text-transform:uppercase;color:var(--ink-3);line-height:1.55;margin:0 0 12px;max-width:36ch}
