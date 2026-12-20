@@ -107,6 +107,7 @@ them says what it measured and what it did not.
 | What is the overall picture, and what are its limits? | [`docs/PROJECT-REPORT.md`](docs/PROJECT-REPORT.md) |
 | What does the alert chain do? | [`integrations/n8n/README.md`](integrations/n8n/README.md) |
 | How do I set up a machine and run the tests? | [`CONTRIBUTING.md`](CONTRIBUTING.md) |
+| How do I run all of this on my own laptop, Windows included? | [`docs/RUN-LOCALLY.md`](docs/RUN-LOCALLY.md) |
 
 The reviews that were made while finishing the project are kept in
 [`docs/internal/`](docs/internal/README.md). They are the record of what was checked and
@@ -139,6 +140,8 @@ what changed, not an introduction to the work.
 │   │                             the training handoff. Reports and data.yaml files included.
 │   └── video-ingest-example/     One real ingest run on the demo clip, with its manifest
 ├── scripts/
+│   ├── start_local.py           Checks the machine, runs the demo, serves site/ locally
+│   ├── serve_site.py            Static server for site/ with the headers Vercel sets
 │   ├── sync_site_assets.py      Copies results/figures into site/assets and checks they match
 │   └── video_ingest.py          Normalises any video to the pipeline's format, with a manifest
 ├── notebooks/
@@ -163,6 +166,7 @@ what changed, not an introduction to the work.
 │   ├── EXPERIMENTS.md            The external-dataset experiments, with counts and caveats
 │   ├── TRAINING-HANDOFF.md       How to reproduce the training runs elsewhere
 │   ├── PROJECT-REPORT.md         What is measured, what is not, and what to do next
+│   ├── RUN-LOCALLY.md            The whole thing on one laptop: Windows first, then macOS/Linux
 │   └── internal/                 The reviews kept for the record (audit, alert chain)
 ├── site/
 │   ├── index.html                Project page: results, figures, demo clip
