@@ -2,6 +2,8 @@
 
 What was actually trained on the cleaned external sets, on a Kaggle Tesla T4, with the committed splits, the committed config and the committed training script. Every number is on a held-out test split at conf 0.25 unless stated otherwise, and every table says which split it belongs to.
 
+**Correction, 2026-12-21.** The `drowning` mAP@50 **0.812** in section 4 did not reproduce. Two re-runs of the same configuration, the same starting checkpoint and the same committed test split scored 0.545 and 0.535 on the same measurement, because of which epoch gets kept, not because of the training. Section 6 has the measurements. Nothing in this file is deleted: the 0.812 stays where it is, marked as not reproduced. Every other number stands as written.
+
 Environment: Python 3.13, torch 2.11.0+cu130, ultralytics pinned to 8.4.250 (the version the script was smoke-tested with), imgsz 512, 40 epochs, batch 16, AdamW lr0 0.001, cosine, patience 12, mosaic 1.0 with close_mosaic 10, seed 0, deterministic. Model: `yolo26n.pt` from COCO unless a foreign checkpoint is named.
 
 ## 1. In-domain results
@@ -115,3 +117,33 @@ H20Saver was stopped by decision rather than run to completion: it was the large
 - Single seed per configuration, no hyperparameter search, one GPU, one session.
 - No alarm-level precision, recall or false-alarm rate is measured anywhere here. These are clip or frame classifications, not decisions the deployed pipeline would make.
 - Weights of the foreign checkpoints are not committed: one has no licence and one is AGPL-3.0. They are reproduced from the URLs in `reports/checkpoints.md`.
+
+## 6. The 0.812 did not reproduce, and the cause is checkpoint selection (2026-12-21)
+
+Section 4 reports `drowning` mAP@50 0.812 for `yolov8s` fine-tuned from the `yolo8s_drowning_detect` checkpoint on UDDD. That number did not reproduce. Two independent re-runs of the same configuration, the same starting checkpoint and the same committed test split (673 images, 221 drowning boxes) scored `drowning` mAP@50 0.545 and 0.535 when measured from the checkpoint ultralytics keeps as `best.pt`.
+
+| run | batch | epochs run of 40 | epoch `best.pt` came from | test `drowning` from `best.pt` | test `drowning` from the final epoch |
+| --- | --- | --- | --- | --- | --- |
+| re-run A | 32, DDP on 2x T4 | 30 | 11 | 0.5446 / P 1.000 / R 0.543 | not measured |
+| re-run B | 16, DDP on 2x T4 | 15 | 5 | 0.5347 / P 0.993 / R 0.534 | 0.9570 / P 0.987 / R 0.663 |
+
+Both re-runs are on the committed split, the committed config (`configs/yolo26n.yaml`), seed 0, deterministic, ultralytics 8.4.250, torch 2.11.0+cu130, starting from `https://huggingface.co/Bagsangbin/yolo8s-drowning-detection/resolve/main/yolo8s_drowning_detect.pt`. Wall clock 1141 s and 636 s.
+
+### The starting weights were not the problem
+
+The class remap was checked on the tensors, not inferred from the log line. In re-run B's `best.pt`, the `drowning` row of the first detection head's classification branch has cosine similarity **0.9896** with the starting checkpoint's `drowning` row and 0.4765 with its `swimming` row; the `swimming` row has 0.9945 with the checkpoint's `swimming` row. `struggling` is close to neither (0.18 and 0.06), which is the documented behaviour: no foreign checkpoint carries that class, so its output is freshly initialised. The drowning pretraining did reach the fine-tune.
+
+### The problem is which epoch gets kept
+
+`best.pt` is chosen by ultralytics' fitness, the mean of mAP@50-95 over the classes present. On this split `drowning` mAP@50 on the validation set reaches **1.000 by epoch 5** and stays there, so that fitness carries no information about drowning and is driven by `swimming` and `struggling`. It picked epoch 5. The same run's final epoch, epoch 15, scores `drowning` mAP@50 0.957 on test. Early stopping then ended the run at epoch 15 of 40, on patience 12 counted from epoch 5.
+
+Two separate consequences:
+
+- **0.812 is a number without a checkpoint.** Any drowning result on this split has to name the epoch that produced it, because the gap between the epoch ultralytics keeps and the epoch it stops at is 0.42 mAP@50 inside one run.
+- **The validation split cannot rank drowning models.** `drowning` mAP@50 1.000 by epoch 5 means validation is saturated for this class and is not a selection signal.
+
+The 0.957 is not evidence that the ceiling is near 1.0. It is evidence that this split is easy enough for the drowning class that validation saturates immediately, which is what a contiguous-block split of three takes from one pool should be expected to do. It is a diagnostic, measured on test, from an early-stopped run, and it is not a result.
+
+### Protocol adopted after this finding
+
+Full cosine schedule with early stopping disabled, and the reported model is the final-epoch model, both fixed in advance. No test evaluation until the configuration is fixed. Numbers from that protocol go in a later dated section of this file, with the epoch, resolution, schedule and early-stopping state recorded next to them.
