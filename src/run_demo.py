@@ -140,6 +140,8 @@ def main() -> int:
         if args.display:
             cv2.destroyAllWindows()
         if notifier is not None:
+            # An alert queued in the last frames of the clip must still go out.
+            notifier.flush(timeout=5.0)
             notifier.close()
 
     elapsed = time.perf_counter() - started
