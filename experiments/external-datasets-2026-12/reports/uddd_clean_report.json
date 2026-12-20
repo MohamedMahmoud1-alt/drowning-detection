@@ -1,0 +1,45 @@
+{
+ "dataset": "UDDD (Alzaabi et al., ICIAP 2025) balanced subset, figshare 29497235 v2",
+ "source_images": 5613,
+ "source_boxes": 5613,
+ "published_split": {
+  "train": 4488,
+  "val": 1125
+ },
+ "published_split_leak_pairs_across": 522,
+ "our_groups": 4034,
+ "split_images": {
+  "train": 4443,
+  "val": 497,
+  "test": 673
+ },
+ "split_classes": {
+  "train": {
+   "0": 1463,
+   "1": 1490,
+   "2": 1490
+  },
+  "val": {
+   "0": 177,
+   "1": 160,
+   "2": 160
+  },
+  "test": {
+   "0": 231,
+   "1": 221,
+   "2": 221
+  }
+ },
+ "boxes_per_split": {
+  "train": 4446,
+  "val": 494,
+  "test": 673
+ },
+ "residual_cross_split_near_dups": {
+  "2": 0,
+  "4": 20
+ },
+ "grouping": "the balanced subset is three contiguous recordings, so a grouped split is impossible; the split is contiguous temporal blocks per class with a 60-frame buffer between splits",
+ "buffer_frames": 60,
+ "structure_note": "class 1 (struggling) is one continuous 1,871-frame take and class 2 (drowning) another; class 0 (swimming) has 84% consecutive frames across two chunks. Only 2 class changes exist along the whole frame order."
+}

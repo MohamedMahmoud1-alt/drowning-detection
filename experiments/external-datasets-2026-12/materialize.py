@@ -90,7 +90,7 @@ def meepsn_labels(src: Path):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--set", required=True, choices=["deeprescue", "meepsn", "merged"])
+    ap.add_argument("--set", required=True, choices=["uddd", "deeprescue", "meepsn", "merged"])
     ap.add_argument("--source", required=True, help="deeprescue: the unzipped 'train' dir with _annotations.coco.json; meepsn: the unzipped 'INO-YOLO Dataset.yolo26' dir")
     ap.add_argument("--source2", default=None, help="merged only: the meepsn dir when --source is deeprescue")
     ap.add_argument("--out", required=True)
@@ -103,6 +103,21 @@ def main():
     src = Path(a.source).resolve()
 
     pools = []   # (root_dir, {fname: label_lines})
+    if a.set == "uddd":
+        # UDDD ships images/train + images/val with labels beside them; the manifests pick from both
+        labels = {}
+        for split in ("train", "val"):
+            idir = src / "images" / split
+            ldir = src / "labels" / split
+            if not idir.exists():
+                continue
+            for p in sorted(idir.iterdir()):
+                if p.suffix.lower() not in (".jpg", ".jpeg", ".png"):
+                    continue
+                lp = ldir / (p.stem + ".txt")
+                lines = [l.strip() for l in open(lp).read().splitlines() if l.strip()] if lp.exists() else []
+                labels[p.name] = lines
+        pools.append((src, labels))
     if a.set in ("deeprescue", "merged"):
         pools.append((src, deeprescue_labels(src)))
     if a.set == "meepsn":
@@ -116,13 +131,15 @@ def main():
         for fname, lines in labels.items():
             # search the usual sub-locations for the image itself
             cands = [root / fname, root / "train" / fname, root / "images" / fname,
+                     root / "images" / "train" / fname, root / "images" / "val" / fname,
                      root / "train" / "images" / fname, root / "valid" / "images" / fname,
                      root / "test" / "images" / fname]
             found = next((c for c in cands if c.exists()), None)
             if found:
                 index[fname] = (found, lines)
 
-    names = ["drowning", "swimming"] if a.set == "meepsn" else NAMES3
+    names = (["drowning", "swimming"] if a.set == "meepsn"
+             else ["swimming", "struggling", "drowning"] if a.set == "uddd" else NAMES3)
     total = 0
     for split in ("train", "val", "test"):
         manifest = mdir / f"{split}.txt"

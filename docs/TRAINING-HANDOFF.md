@@ -13,6 +13,7 @@ verified on all three sets before this commit.
 
 | set | where it comes from | size | annotation format |
 | --- | --- | --- | --- |
+| `uddd` | `https://ndownloader.figshare.com/files/56039351` (figshare 29497235 v2, DOI 10.6084/m9.figshare.29497235.v2, no account needed) | 1.6 GB zip, ~0.5 GB prepared | source: YOLO txt beside `images/{train,val}`; prepared: YOLO txt |
 | `deeprescue` | `https://www.kaggle.com/api/v1/datasets/download/deeprescue/drowning-dataset` (no auth needed; also attachable in a Kaggle notebook as the dataset `deeprescue/drowning-dataset`) | 220 MB zip, ~270 MB prepared | source: COCO json; prepared: YOLO txt |
 | `meepsn` | `https://media.githubusercontent.com/media/meepsn/INO-YOLO-drowning-detection/main/dataset/INO-YOLO.Dataset.yolo26.zip` (GitHub LFS object, public) | 101 MB zip, ~108 MB prepared | YOLO txt |
 | `merged` | both of the above, one directory | ~380 MB prepared | YOLO txt |
@@ -32,6 +33,7 @@ Index order, identical in `data.yaml` and in the labels:
 
 | set | names |
 | --- | --- |
+| `uddd` | `0 swimming`, `1 struggling`, `2 drowning` (this is the paper's order; it is NOT the same index order as the other sets, where 0 is drowning) |
 | `deeprescue` | `0 drowning`, `1 swimming`, `2 out_of_water` |
 | `meepsn` | `0 drowning`, `1 swimming` |
 | `merged` | `0 drowning`, `1 swimming`, `2 out_of_water` |
@@ -57,11 +59,20 @@ Counts:
 
 | set | train | val | test |
 | --- | --- | --- | --- |
+| `uddd` | 4,446 (1,466 swimming / 1,490 struggling / 1,490 drowning) | 494 (174 / 160 / 160) | 673 (231 / 221 / 221) |
 | `deeprescue` | 6,745 (13,277 boxes) | 1,569 (2,282) | 1,676 (2,810) |
 | `meepsn` | 970 (1,231) | 602 (762) | 428 (657) |
 | `merged` | 7,715 (14,508) | 2,171 (3,044) | 2,104 (3,467) |
 
 `meepsn` is not 70/15/15 because 2,000 images over whole groups cannot hit 15% exactly.
+
+`uddd` is a different case: its balanced subset is three contiguous recordings (struggling is one
+continuous 1,871-frame take, drowning another, swimming 84% consecutive across two chunks), so a
+grouped split is impossible and its own published 4,488/1,125 split leaks badly: 522 near-duplicate
+pairs straddle it. The split here is contiguous temporal blocks per class with a 60-frame buffer,
+then residual near-duplicates forced into train, giving 0 cross-split pairs at hamming <= 2. It
+measures generalisation to unseen moments of the same takes, not to a new pool. Details in
+`experiments/external-datasets-2026-12/reports/uddd.md`.
 
 ## 5. Training script
 
@@ -89,13 +100,15 @@ metric blocks per class).
 Run it three times, same config, changing only `--data-dir` and `--out`:
 
 ```bash
+# UDDD: unzip datasets.zip, then point --source at the unzipped "datasets" directory
+python materialize.py --set uddd --source /kaggle/input/uddd/datasets --out /kaggle/working/uddd
 python materialize.py --set deeprescue --source /kaggle/input/deeprescue/train --out /kaggle/working/deeprescue
 python materialize.py --set meepsn --source "/kaggle/input/meepsn/INO-YOLO Dataset.yolo26" --out /kaggle/working/meepsn
 python materialize.py --set merged --source /kaggle/input/deeprescue/train \
     --source2 "/kaggle/input/meepsn/INO-YOLO Dataset.yolo26" --out /kaggle/working/merged
 
 cd /kaggle/working/repo/experiments/external-datasets-2026-12
-for s in deeprescue meepsn merged; do
+for s in uddd deeprescue meepsn merged; do
   python train_yolo26n.py --data-dir /kaggle/working/$s --config configs/yolo26n.yaml \
       --out /kaggle/working/runs/$s --device 0
 done
@@ -110,6 +123,14 @@ ultralytics 8.4.250 writes plots as `.svg` in addition to `.png`, which the copy
 Report back, per set: per-class precision, recall, mAP@50 and mAP@50-95 on the held-out test split,
 the confusion matrix, the training curve, and wall-clock time. Compare against the project's current
 baseline of drown precision 0.129 and recall 0.439 on its own clips at conf 0.25.
+
+## Which set to ship
+
+Train on `uddd` as the primary set: it is the only pool, underwater, three-behaviour set, and it has
+the early-sign class (struggling) the project claims to detect and currently does not. Report
+`deeprescue` and `meepsn` as cross-dataset comparisons. Train `merged` once as an ablation, because
+it mixes underwater pool footage with above-water YouTube footage and dilutes struggling, which only
+UDDD has; do not ship it as the headline.
 
 ## Evaluation-only material, not to be redistributed
 

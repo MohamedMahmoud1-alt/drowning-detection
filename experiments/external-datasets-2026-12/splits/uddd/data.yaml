@@ -1,0 +1,6 @@
+path: /downloads/drowning-data/build/uddd
+train: images/train
+val: images/val
+test: images/test
+nc: 3
+names: ['swimming', 'struggling', 'drowning']
