@@ -2,7 +2,7 @@
 
 A computer-vision pipeline that turns pool footage into a per-swimmer picture of what is happening over time: who is in the water, who has gone under, how long they have been under, and how the cues around them are moving. It runs on ordinary CCTV or IP-camera streams, on a single GPU, at better than 30 FPS.
 
-> **Research and portfolio prototype — not a safety product.** Real-world alarm performance is unvalidated. On the project's own benchmark clip no alarm of any severity fired, and alarm precision and recall have never been measured. This is not a substitute for lifeguards or for swimmer supervision.
+> **Research and portfolio prototype — not a safety product.** Real-world alarm performance is unvalidated. On the project's own benchmark clip no alarm of any severity fired, and alarm precision and recall have not been measured. This is not a substitute for lifeguards or for swimmer supervision.
 
 The system is built as four layers that each answer a different question:
 
@@ -29,11 +29,11 @@ All figures below are measured from artifacts produced by the project itself, on
 | Events on the same clip | 11 submersion starts · 29 boundary exits · 14 recoveries · **0 warnings, 0 critical alarms** | `results/realtime_report_test_pool.json` |
 | Training setup | 10 epochs · 320 px · batch 16 · AdamW · AMP · 54 min | checkpoint metadata |
 
-Three things worth saying plainly:
+**Scope of these results.**
 
-- **The detector is an early baseline, not a finished model.** Ten epochs at 320 px is enough to prove the pipeline works end to end, not enough to trust the detector on a new pool. `docs/EVALUATION.md` breaks down where it fails and what the failure costs downstream.
-- **There is no held-out test split in the artifacts.** The numbers above are validation numbers on the project's own split. Treat them as an honest baseline, not as a claim of field accuracy.
-- **No alarm ever fired on the benchmark clip.** Nobody stayed under long enough to reach a warning threshold, so the escalation timers are untested outside the clips they were designed against. Alarm precision and recall are unmeasured; `docs/IMPROVEMENTS.md` says what measuring them would take.
+- **The detector is an early baseline.** Ten epochs at 320 px is enough to prove the pipeline works end to end; it is not enough to trust the detector on a new pool. `docs/EVALUATION.md` breaks down where it fails and what that costs downstream.
+- **The numbers are validation numbers on the project's own split.** No held-out test split is used here, so they are a baseline rather than a claim of field accuracy.
+- **The alarm path is outside what this clip exercised.** Nobody stayed under long enough to reach a warning threshold, so the escalation timers are untested outside the clips they were designed against, and alarm precision and recall have not been measured. `docs/IMPROVEMENTS.md` sets out what measuring them takes.
 
 ---
 
@@ -94,10 +94,13 @@ them says what it measured and what it did not.
 | What did the external-dataset experiments show? | [`docs/EXPERIMENTS.md`](docs/EXPERIMENTS.md), and the reports in [`experiments/external-datasets-2026-12/`](experiments/external-datasets-2026-12/README.md) |
 | How do I retrain it somewhere else? | [`docs/TRAINING-HANDOFF.md`](docs/TRAINING-HANDOFF.md) |
 | What should be done next, and in what order? | [`docs/IMPROVEMENTS.md`](docs/IMPROVEMENTS.md) |
-| What is the honest overall picture? | [`docs/PROJECT-REPORT.md`](docs/PROJECT-REPORT.md) |
-| What was audited, and what was fixed? | [`docs/PROJECT-REVIEW.md`](docs/PROJECT-REVIEW.md) |
-| What does the alert chain do, and what is untested? | [`docs/n8n-review.md`](docs/n8n-review.md), and [`integrations/n8n/README.md`](integrations/n8n/README.md) |
+| What is the overall picture, and what are its limits? | [`docs/PROJECT-REPORT.md`](docs/PROJECT-REPORT.md) |
+| What does the alert chain do? | [`integrations/n8n/README.md`](integrations/n8n/README.md) |
 | How do I set up a machine and run the tests? | [`CONTRIBUTING.md`](CONTRIBUTING.md) |
+
+The reviews that were made while finishing the project are kept in
+[`docs/internal/`](docs/internal/README.md). They are the record of what was checked and
+what changed, not an introduction to the work.
 
 ---
 
@@ -143,13 +146,12 @@ them says what it measured and what it did not.
 │   ├── ARCHITECTURE.md           Design, thresholds, event catalogue
 │   ├── EVALUATION.md             How good the model actually is, measured and unpacked
 │   ├── DATA.md                   Dataset, labels and how to obtain them
-│   ├── IMPROVEMENTS.md           What to fix next, ordered by impact
+│   ├── IMPROVEMENTS.md           What would improve it next, ordered by impact
 │   ├── EVENT_ANNOTATION.md       Derived submersion events, and what the visual audit found
 │   ├── EXPERIMENTS.md            The external-dataset experiments, with counts and caveats
 │   ├── TRAINING-HANDOFF.md       How to reproduce the training runs elsewhere
-│   ├── PROJECT-REVIEW.md         Strengths, weaknesses and what is still open
 │   ├── PROJECT-REPORT.md         What is measured, what is not, and what to do next
-│   └── n8n-review.md             The alert chain: what is proven, assumed and untested
+│   └── internal/                 The reviews kept for the record (audit, alert chain)
 ├── site/
 │   ├── index.html                Project page: results, figures, demo clip
 │   └── assets/                   Demo clip, frames and the figures the page shows
@@ -270,13 +272,13 @@ The dataset, the source videos and the raw training runs are **not** in this rep
 
 `docs/EVALUATION.md` contains the full measurement: per-class behaviour from the validation confusion matrix, where the detector breaks, what that does to the temporal layer, and which claims in this repository are verified and which are not.
 
-Known limitations, in order of how much they matter:
+**Scope and limits.** What the numbers above do and do not cover:
 
-- Detector trained for 10 epochs at 320 px; it is underfit and it confuses `drown` with background clutter.
-- Every threshold in Stage 3 is hand-set from a small number of clips, not tuned on a labelled event set.
-- No labelled ground truth for *events*, so alarm precision and recall are unmeasured. What is measured is detection quality and runtime.
-- One camera geometry and one pool style. The water polygon is a fixed rectangle by default, or auto-detected by colour segmentation — neither is validated across venues.
-- No identity persistence across occlusion by other swimmers beyond a 2.5 s grace window.
+- Detector trained for 10 epochs at 320 px: it is underfit, and it confuses `drown` with background clutter.
+- Every threshold in Stage 3 is set by hand from a small number of clips, not fitted on a labelled event set.
+- There is no labelled ground truth for *events*, so alarm precision and recall are not measured. Detection quality and runtime are.
+- One camera geometry and one pool style. The water polygon is a fixed rectangle by default, or detected by colour segmentation; neither is validated across venues.
+- Identity persists through occlusion by other swimmers for 2.5 s, not longer.
 
 ## Tech stack
 

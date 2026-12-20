@@ -575,4 +575,4 @@ feeds the smoke payload back through the workflow's own validation. The captured
 output of the last run is in `sim/out/test-run.txt`.
 
 A review pass over this whole area, including what is assumed and what is still
-untested, is in [`docs/n8n-review.md`](../../docs/n8n-review.md).
+untested, is in [`docs/internal/n8n-review.md`](../../docs/internal/n8n-review.md).

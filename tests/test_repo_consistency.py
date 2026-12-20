@@ -17,6 +17,7 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DOCS = REPO_ROOT / "docs"
+INTERNAL = DOCS / "internal"
 SITE = REPO_ROOT / "site"
 
 _LINK_RE = re.compile(r"\[[^\]]*\]\(([^)\s]+)\)")
@@ -32,7 +33,11 @@ def _load_sync_script():
 
 
 def _markdown_files():
-    return [REPO_ROOT / "README.md", REPO_ROOT / "CONTRIBUTING.md"] + sorted(DOCS.glob("*.md"))
+    return (
+        [REPO_ROOT / "README.md", REPO_ROOT / "CONTRIBUTING.md"]
+        + sorted(DOCS.glob("*.md"))
+        + sorted(INTERNAL.glob("*.md"))
+    )
 
 
 def _documented_env_vars():
@@ -69,10 +74,25 @@ class TestFigures(unittest.TestCase):
 
 class TestDocuments(unittest.TestCase):
     def test_every_document_is_linked_from_the_readme(self):
-        """The README is the front door: a document it does not mention is a document nobody reads."""
+        """The README is the front door: a document it does not mention is a document nobody reads.
+
+        Project documentation in ``docs/`` is linked from the README itself. The working
+        notes in ``docs/internal/`` are linked from the README as a directory and indexed
+        by their own README, because they are the record of the work rather than an
+        introduction to it.
+        """
         readme = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
         unlinked = [doc.name for doc in sorted(DOCS.glob("*.md")) if doc.name not in readme]
         self.assertEqual([], unlinked, "these documents are not listed in README.md")
+
+        self.assertIn("docs/internal/", readme, "the working notes are not reachable from README.md")
+        index = (INTERNAL / "README.md").read_text(encoding="utf-8")
+        unindexed = [
+            doc.name
+            for doc in sorted(INTERNAL.glob("*.md"))
+            if doc.name != "README.md" and doc.name not in index
+        ]
+        self.assertEqual([], unindexed, "these working notes are not indexed by docs/internal/README.md")
 
     def test_relative_links_point_at_real_files(self):
         """A link to a file that was moved or removed is the commonest documentation rot."""
