@@ -1,4 +1,4 @@
-/* NAJAT — theme, language wiring and page boot. */
+/* NAJA — theme, language wiring and page boot. */
 (function (N) {
   'use strict';
   var root = document.documentElement;
@@ -22,7 +22,7 @@
 
   function setTheme(t) {
     root.setAttribute('data-theme', t);
-    try { localStorage.setItem('najat-theme', t); } catch (e) {}
+    try { localStorage.setItem('naja-theme', t); } catch (e) {}
     paintThemeButtons();
   }
 
@@ -35,7 +35,7 @@
     opts = opts || {};
     // theme: stored choice wins, otherwise the system preference
     var stored = null;
-    try { stored = localStorage.getItem('najat-theme'); } catch (e) {}
+    try { stored = localStorage.getItem('naja-theme'); } catch (e) {}
     if (!stored) {
       stored = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
       root.setAttribute('data-theme', stored);
@@ -46,7 +46,7 @@
       var mq = window.matchMedia('(prefers-color-scheme: dark)');
       var onChange = function (e) {
         var s = null;
-        try { s = localStorage.getItem('najat-theme'); } catch (err) {}
+        try { s = localStorage.getItem('naja-theme'); } catch (err) {}
         if (!s) { root.setAttribute('data-theme', e.matches ? 'dark' : 'light'); paintThemeButtons(); }
       };
       if (mq.addEventListener) mq.addEventListener('change', onChange);
@@ -58,7 +58,7 @@
     });
 
     var lang = 'en';
-    try { lang = localStorage.getItem('najat-lang') || 'en'; } catch (e) {}
+    try { lang = localStorage.getItem('naja-lang') || 'en'; } catch (e) {}
     N.setLang(lang, { notify: false });
 
     document.querySelectorAll('[data-lang-btn]').forEach(function (b) {
@@ -73,4 +73,4 @@
     if (N.renderCharts) N.renderCharts();
     if (opts.onLang) opts.onLang(N.lang);
   };
-})(window.NAJAT);
+})(window.NAJA);

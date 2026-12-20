@@ -1,4 +1,4 @@
-/* NAJAT — charts. Hand-built SVG, no libraries, no build step.
+/* NAJA — charts. Hand-built SVG, no libraries, no build step.
    Every series is read from window.RUN_DATA, which is generated from the
    repository's own result files (see assets/js/data.js for the sources). */
 (function (N) {
@@ -217,4 +217,4 @@
     mount.innerHTML = '';
     mount.appendChild(svg);
   };
-})(window.NAJAT);
+})(window.NAJA);

@@ -1,7 +1,7 @@
-/* NAJAT — language layer.
+/* NAJA — language layer.
    English lives in the markup; Arabic lives here, written as Arabic, not as a
    translation of the English. Dynamic strings (charts, console) are in S. */
-window.NAJAT = window.NAJAT || {};
+window.NAJA = window.NAJA || {};
 (function (N) {
   'use strict';
 
@@ -257,7 +257,7 @@ window.NAJAT = window.NAJAT || {};
     document.querySelectorAll('[data-lang-btn]').forEach(function (b) {
       b.setAttribute('aria-pressed', b.getAttribute('data-lang-btn') === N.lang ? 'true' : 'false');
     });
-    try { localStorage.setItem('najat-lang', N.lang); } catch (e) {}
+    try { localStorage.setItem('naja-lang', N.lang); } catch (e) {}
     N.applyStatic();
     if (!opts || opts.notify !== false) {
       N.listeners.forEach(function (fn) { try { fn(N.lang); } catch (e) {} });
@@ -265,7 +265,7 @@ window.NAJAT = window.NAJAT || {};
   };
 
   N.onChange = function (fn) { N.listeners.push(fn); };
-})(window.NAJAT);
+})(window.NAJA);
 
 /* ---------------- console: Arabic ---------------- */
 (function (N) {
@@ -466,4 +466,4 @@ window.NAJAT = window.NAJAT || {};
     'app.drill.l4b': 'Acknowledged: CLOSED_ACKED',
     'app.drill.swimmer': 'swimmer (sample)'
   });
-})(window.NAJAT);
+})(window.NAJA);

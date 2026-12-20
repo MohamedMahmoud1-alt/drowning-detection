@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>NAJAT console — recorded run</title>
-<meta name="description" content="A replay console for the NAJAT research prototype: recorded benchmark run, schematic pool view, incident log and an escalation drill. Simulation only." />
+<title>NAJA console — recorded run</title>
+<meta name="description" content="A replay console for the NAJA research prototype: recorded benchmark run, schematic pool view, incident log and an escalation drill. Simulation only." />
 <meta name="robots" content="noindex" />
 <meta name="color-scheme" content="light dark" />
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='5' fill='%230E6B72'/%3E%3Cpath d='M4 9h16' stroke='%23fff' stroke-width='1.6'/%3E%3Ccircle cx='12' cy='16' r='3' fill='%23fff'/%3E%3C/svg%3E" />
@@ -15,12 +15,12 @@
   try{
     var q=new URLSearchParams(location.search);
     var qt=q.get('theme'), ql=q.get('lang');
-    if(qt==='dark'||qt==='light') localStorage.setItem('najat-theme',qt);
-    if(ql==='ar'||ql==='en') localStorage.setItem('najat-lang',ql);
-    var s=localStorage.getItem('najat-theme');
+    if(qt==='dark'||qt==='light') localStorage.setItem('naja-theme',qt);
+    if(ql==='ar'||ql==='en') localStorage.setItem('naja-lang',ql);
+    var s=localStorage.getItem('naja-theme');
     var d=window.matchMedia('(prefers-color-scheme: dark)').matches;
     document.documentElement.setAttribute('data-theme', s || (d?'dark':'light'));
-    var l=localStorage.getItem('najat-lang') || 'en';
+    var l=localStorage.getItem('naja-lang') || 'en';
     document.documentElement.setAttribute('lang', l);
     document.documentElement.setAttribute('dir', l==='ar'?'rtl':'ltr');
   }catch(e){}
@@ -34,7 +34,7 @@
   <aside class="side">
     <a class="brand" href="index.html">
       <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" style="width:20px;height:20px;color:var(--accent)"><path d="M2.5 8.5h19" stroke="currentColor" stroke-width="1.7"/><circle cx="12" cy="16" r="3.1" fill="currentColor"/></svg>
-      <span class="brand-name">NAJAT</span>
+      <span class="brand-name">NAJA</span>
     </a>
     <div class="side-group" data-ar-key="app.group">Console</div>
     <nav class="side-nav" aria-label="Console screens">
@@ -450,6 +450,6 @@
 <script src="assets/js/charts.js"></script>
 <script src="assets/js/ui.js"></script>
 <script src="assets/js/app.js"></script>
-<script>NAJAT.boot({ onLang: function(){ if (window.APP) window.APP.onLang(); } });</script>
+<script>NAJA.boot({ onLang: function(){ if (window.APP) window.APP.onLang(); } });</script>
 </body>
 </html>

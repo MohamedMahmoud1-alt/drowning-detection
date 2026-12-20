@@ -1,4 +1,4 @@
-/* NAJAT console — replay, pool view, incident log, escalation drill.
+/* NAJA console — replay, pool view, incident log, escalation drill.
    Everything runs in the page. No network calls, no external service. */
 (function (N) {
   'use strict';
@@ -438,9 +438,9 @@
     renderEpisodes();
     renderMatrix();
     renderFrame();
-    if (window.NAJAT && NAJAT.sparkline) {
+    if (window.NAJA && NAJA.sparkline) {
       var mount = $('[data-spark]');
-      if (mount) NAJAT.sparkline(mount, telemetry.map(function (r) { return r[1]; }), { max: 40, ref: 33.3, h: 56 });
+      if (mount) NAJA.sparkline(mount, telemetry.map(function (r) { return r[1]; }), { max: 40, ref: 33.3, h: 56 });
     }
     ready = true;
     var h = (location.hash || '').replace('#', '');
@@ -461,7 +461,7 @@
     renderFrame();
     if (drill.phase === 'idle') resetDrill();
     var mount = $('[data-spark]');
-    if (mount && NAJAT.sparkline) NAJAT.sparkline(mount, telemetry.map(function (r) { return r[1]; }), { max: 40, ref: 33.3, h: 56 });
+    if (mount && NAJA.sparkline) NAJA.sparkline(mount, telemetry.map(function (r) { return r[1]; }), { max: 40, ref: 33.3, h: 56 });
     go($$('.screen').filter(function (s) { return s.classList.contains('is-on'); })[0].getAttribute('data-screen'), false);
   };
 
@@ -478,4 +478,4 @@
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();
-})(window.NAJAT);
+})(window.NAJA);
