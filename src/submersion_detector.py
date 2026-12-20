@@ -45,6 +45,12 @@ class SubmersionConfig:
     warning_sec_high_risk: float = 2.00
     critical_sec_high_risk: float = 4.50
 
+    # Which model class indices count as the pipeline's single binary drown signal.
+    # The project's own two-class model is 0=swim, 1=drown, so the default is (1,).
+    # A three-class pool model (0=swimming, 1=struggling, 2=drowning) passes (1, 2):
+    # see docs/UDDD-DEMO.md for why both non-swimming classes feed one signal.
+    drown_class_ids: Tuple[int, ...] = (1,)
+
     surface_drown_thresh: float = 0.45
     surface_warning_sec: float = 2.50
     surface_critical_sec: float = 5.00
@@ -92,6 +98,9 @@ class SwimmerTrack:
     max_drown_ema: float = 0.0          # highest drown_ema this swimmer ever reached
     sink_cue: float = 0.0
     conf_drop_cue: float = 0.0
+
+    last_class_id: int = -1                  # detector class index on the last sighting
+    last_confidence: float = 0.0             # detector confidence on the last sighting
 
     behavior_threat: float = 0.0             # latest VideoMAE P(threat), 0..1
     behavior_label: str = ""
@@ -489,7 +498,7 @@ class SubmersionDetector:
                         last_cy=cy,
                         last_diag=diag,
                         last_area=area,
-                        drown_ema=1.0 if cid_class == 1 else 0.0,
+                        drown_ema=1.0 if cid_class in self.cfg.drown_class_ids else 0.0,
                         raw_ids=[raw_id],
                     )
 
@@ -502,7 +511,7 @@ class SubmersionDetector:
                 trk.vx = a * ((cx - trk.last_cx) / dt) + (1.0 - a) * trk.vx
                 trk.vy = a * ((cy - trk.last_cy) / dt) + (1.0 - a) * trk.vy
 
-            trk.drown_ema = a * (1.0 if cid_class == 1 else 0.0) + (1.0 - a) * trk.drown_ema
+            trk.drown_ema = a * (1.0 if cid_class in self.cfg.drown_class_ids else 0.0) + (1.0 - a) * trk.drown_ema
             trk.max_drown_ema = max(trk.max_drown_ema, trk.drown_ema)
             trk.last_frame = frame_idx
             trk.last_sec = now_sec
@@ -512,7 +521,9 @@ class SubmersionDetector:
             trk.last_diag = diag
             trk.last_area = area
             trk.visible_frames += 1
-            if cid_class == 1:
+            trk.last_class_id = cid_class
+            trk.last_confidence = conf
+            if cid_class in self.cfg.drown_class_ids:
                 trk.drown_frames += 1
 
             # Resurface debounce: require continuous visibility before clearing disappearance state
@@ -751,6 +762,8 @@ class SubmersionDetector:
                 "surface_distress_sec": round(trk.surface_distress_sec, 3),
                 "risk_score": trk.risk_score,
                 "drown_ema": round(trk.drown_ema, 3),
+                "class_id": trk.last_class_id,
+                "confidence": round(trk.last_confidence, 3),
                 "sink_cue": trk.sink_cue,
                 "behavior_threat": round(trk.behavior_threat, 3),
                 "behavior_level": trk.behavior_level,

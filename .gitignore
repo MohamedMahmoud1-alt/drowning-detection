@@ -23,10 +23,16 @@ training_runs/
 # Video and media (the short demo clip on the project page is the one exception)
 *.mp4
 !site/assets/demo_clip.mp4
+# The rendered UDDD demo ships with the repo; its source clips are rebuilt from the
+# dataset by scripts/uddd_demo/build_clips.py and stay out (48 MB of re-encoded frames).
+!demo/uddd_pool_demo.mp4
 *.avi
 *.mov
 *.mkv
 *.webm
+
+# Rebuilt UDDD demo material: clips, per-frame state dumps and render segments
+demo/clips/
 
 # Pipeline output
 outputs/
@@ -55,3 +61,6 @@ integrations/n8n/deploy/n8n.pid
 
 # the site ships the exported detector so it can run in the browser
 !site/assets/model/*.onnx
+
+# the UDDD demo's ONNX export stays out of git, like every other weight
+models/

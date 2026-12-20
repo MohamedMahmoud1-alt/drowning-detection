@@ -15,6 +15,14 @@ The system is built as four layers that each answer a different question:
 
 ---
 
+## The pool-footage demo
+
+[`demo/uddd_pool_demo.mp4`](demo/uddd_pool_demo.mp4) runs the whole pipeline — detection, ByteTrack, the canonical-id layer and the state machine — over continuous clips rebuilt from UDDD's pool recordings, and burns the result onto the frames: a box on the swimmer, an id that stays with them across frames, the state machine's own state written on the box, and the clock that state keeps. The checkpoint is a `yolov8s` fine-tuned on UDDD; it is a demo checkpoint, not the reported result, and `docs/UDDD-DEMO.md` says which one it is and how the render was made.
+
+**It is in-domain.** The clips come from the same recordings the model was trained on, so the demo shows the pipeline working end to end; it is not evidence that the detector generalises to a new pool. [`docs/UDDD-DEMO.md`](docs/UDDD-DEMO.md) says exactly what was rendered, which takes, and how to regenerate it.
+
+---
+
 ## Results
 
 All figures below are measured from artifacts produced by the project itself, on a single NVIDIA Tesla T4. Nothing here is estimated. The speed figures are one clip on one GPU, not a measure of field effectiveness; the detector figures are a baseline, not a validated model.
@@ -94,6 +102,7 @@ them says what it measured and what it did not.
 | What did the external-dataset experiments show? | [`docs/EXPERIMENTS.md`](docs/EXPERIMENTS.md), and the reports in [`experiments/external-datasets-2026-12/`](experiments/external-datasets-2026-12/README.md) |
 | How do I retrain it somewhere else? | [`docs/TRAINING-HANDOFF.md`](docs/TRAINING-HANDOFF.md) |
 | How do I get a new video into the format the pipeline expects? | [`docs/INGEST.md`](docs/INGEST.md) |
+| What does it look like running on pool footage? | [`demo/uddd_pool_demo.mp4`](demo/uddd_pool_demo.mp4), and [`docs/UDDD-DEMO.md`](docs/UDDD-DEMO.md) |
 | What should be done next, and in what order? | [`docs/IMPROVEMENTS.md`](docs/IMPROVEMENTS.md) |
 | What is the overall picture, and what are its limits? | [`docs/PROJECT-REPORT.md`](docs/PROJECT-REPORT.md) |
 | What does the alert chain do? | [`integrations/n8n/README.md`](integrations/n8n/README.md) |

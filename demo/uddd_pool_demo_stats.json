@@ -1,0 +1,220 @@
+{
+  "video": "demo/uddd_pool_demo.mp4",
+  "fps": 30.0,
+  "meta": {
+    "weights": "/home/sandbox/weights/uddd_b0r_512_40_epoch15_last_demo.pt",
+    "imgsz": 512,
+    "conf": 0.25,
+    "class_names": {
+      "0": "swimming",
+      "1": "struggling",
+      "2": "drowning"
+    },
+    "drown_class_ids": [
+      1,
+      2
+    ],
+    "tracker": "/home/sandbox/drowning-detection/configs/pool_bytetrack.yaml"
+  },
+  "segments": [
+    "seg0000-title.mp4",
+    "seg0101-card.mp4",
+    "seg0102-struggling-take.mp4",
+    "seg0201-card.mp4",
+    "seg0202-drowning-take-a.mp4",
+    "seg0301-card.mp4",
+    "seg0302-drowning-take-b.mp4",
+    "seg9999-end.mp4"
+  ],
+  "clips": [
+    {
+      "name": "struggling-take",
+      "label": "struggling take",
+      "frame_start": 63873,
+      "frame_end": 64512,
+      "frames_rendered": 640,
+      "fps": 30.0,
+      "duration_sec": 21.33,
+      "ground_truth_class": "struggling",
+      "frames_with_a_track": 640,
+      "track_coverage": 1.0,
+      "canonical_ids": [
+        {
+          "canonical_id": 1,
+          "frames_present": 640,
+          "first_frame": 0,
+          "last_frame": 639,
+          "states": {
+            "ACTIVE": 640
+          },
+          "longest_run": 640,
+          "model_classes": {
+            "struggling": 640
+          },
+          "peak_drown_ema": 1.0,
+          "peak_surface_distress_sec": 21.333,
+          "peak_submerged_sec": 0.0,
+          "longest_run_sec": 21.33
+        }
+      ],
+      "events": {
+        "SURFACE_DROWNING_WARNING": 1,
+        "SURFACE_DROWNING_CRITICAL": 1
+      },
+      "detector_summary": {
+        "raw_bytetrack_ids": 1,
+        "canonical_valid_swimmers": 1,
+        "rejected_noise_tracks": 0,
+        "total_events": 2,
+        "swimmers": [
+          {
+            "canonical_id": 1,
+            "merged_raw_ids": [
+              1
+            ],
+            "first_seen_sec": 0.0,
+            "last_seen_sec": 21.3,
+            "visible_frames": 640,
+            "drown_frames": 640,
+            "final_status": "ACTIVE",
+            "disappear_reason": "NONE",
+            "submersion_episodes": 0,
+            "max_submerged_sec": 0.0,
+            "peak_drown_ema": 1.0,
+            "final_drown_ema": 1.0,
+            "peak_behavior_threat": 0.0,
+            "final_risk_score": 1.0
+          }
+        ]
+      },
+      "infer_sec": 60.3,
+      "per_frame_sec": 0.094
+    },
+    {
+      "name": "drowning-take-a",
+      "label": "drowning take a",
+      "frame_start": 66351,
+      "frame_end": 66893,
+      "frames_rendered": 543,
+      "fps": 30.0,
+      "duration_sec": 18.1,
+      "ground_truth_class": "drowning",
+      "frames_with_a_track": 543,
+      "track_coverage": 1.0,
+      "canonical_ids": [
+        {
+          "canonical_id": 1,
+          "frames_present": 543,
+          "first_frame": 0,
+          "last_frame": 542,
+          "states": {
+            "ACTIVE": 543
+          },
+          "longest_run": 543,
+          "model_classes": {
+            "drowning": 543
+          },
+          "peak_drown_ema": 1.0,
+          "peak_surface_distress_sec": 18.1,
+          "peak_submerged_sec": 0.0,
+          "longest_run_sec": 18.1
+        }
+      ],
+      "events": {
+        "SURFACE_DROWNING_WARNING": 1,
+        "SURFACE_DROWNING_CRITICAL": 1
+      },
+      "detector_summary": {
+        "raw_bytetrack_ids": 1,
+        "canonical_valid_swimmers": 1,
+        "rejected_noise_tracks": 0,
+        "total_events": 2,
+        "swimmers": [
+          {
+            "canonical_id": 1,
+            "merged_raw_ids": [
+              1
+            ],
+            "first_seen_sec": 0.0,
+            "last_seen_sec": 18.067,
+            "visible_frames": 543,
+            "drown_frames": 543,
+            "final_status": "ACTIVE",
+            "disappear_reason": "NONE",
+            "submersion_episodes": 0,
+            "max_submerged_sec": 0.0,
+            "peak_drown_ema": 1.0,
+            "final_drown_ema": 1.0,
+            "peak_behavior_threat": 0.0,
+            "final_risk_score": 1.0
+          }
+        ]
+      },
+      "infer_sec": 51.5,
+      "per_frame_sec": 0.095
+    },
+    {
+      "name": "drowning-take-b",
+      "label": "drowning take b",
+      "frame_start": 67008,
+      "frame_end": 67508,
+      "frames_rendered": 501,
+      "fps": 30.0,
+      "duration_sec": 16.7,
+      "ground_truth_class": "drowning",
+      "frames_with_a_track": 501,
+      "track_coverage": 1.0,
+      "canonical_ids": [
+        {
+          "canonical_id": 1,
+          "frames_present": 501,
+          "first_frame": 0,
+          "last_frame": 500,
+          "states": {
+            "ACTIVE": 501
+          },
+          "longest_run": 501,
+          "model_classes": {
+            "drowning": 501
+          },
+          "peak_drown_ema": 1.0,
+          "peak_surface_distress_sec": 16.7,
+          "peak_submerged_sec": 0.0,
+          "longest_run_sec": 16.7
+        }
+      ],
+      "events": {
+        "SURFACE_DROWNING_WARNING": 1,
+        "SURFACE_DROWNING_CRITICAL": 1
+      },
+      "detector_summary": {
+        "raw_bytetrack_ids": 1,
+        "canonical_valid_swimmers": 1,
+        "rejected_noise_tracks": 0,
+        "total_events": 2,
+        "swimmers": [
+          {
+            "canonical_id": 1,
+            "merged_raw_ids": [
+              1
+            ],
+            "first_seen_sec": 0.0,
+            "last_seen_sec": 16.667,
+            "visible_frames": 501,
+            "drown_frames": 501,
+            "final_status": "ACTIVE",
+            "disappear_reason": "NONE",
+            "submersion_episodes": 0,
+            "max_submerged_sec": 0.0,
+            "peak_drown_ema": 1.0,
+            "final_drown_ema": 1.0,
+            "peak_behavior_threat": 0.0,
+            "final_risk_score": 1.0
+          }
+        ]
+      },
+      "infer_sec": 47.7,
+      "per_frame_sec": 0.095
+    }
+  ]
+}

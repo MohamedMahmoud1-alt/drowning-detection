@@ -3,7 +3,7 @@ import time
 import logging
 import warnings
 import threading
-from typing import Callable, Generator, List, Optional, Sequence, Tuple, Union
+from typing import Callable, Dict, Generator, List, Optional, Sequence, Tuple, Union
 
 import cv2
 import numpy as np
@@ -245,6 +245,9 @@ class RealtimeDrowningPipeline:
         notifier: Optional[object] = None,
         incident_emitter: Optional[object] = None,
         disable_incidents: bool = False,
+        class_names: Optional[Dict[int, str]] = None,
+        drown_class_ids: Optional[Sequence[int]] = None,
+        draw_hud: bool = True,
     ):
         self.device = (0 if torch.cuda.is_available() else "cpu") if device is None else device
         self.use_half = (self.device != "cpu") and torch.cuda.is_available() and not str(weights_path).endswith(".engine")
@@ -257,7 +260,13 @@ class RealtimeDrowningPipeline:
         self.water_roi_polygon = water_roi_polygon or [(0.03, 0.08), (0.97, 0.08), (0.97, 0.96), (0.03, 0.96)]
         self.auto_detect_water_roi = auto_detect_water_roi
         self.draw_water_roi = draw_water_roi
-        self.class_names = {0: "swim", 1: "drown"}
+        # The project's own checkpoint is 0=swim, 1=drown. A checkpoint with a
+        # different head (UDDD is 0=swimming, 1=struggling, 2=drowning) passes its
+        # own names and the class indices that mean "in distress"; the tracker, the
+        # canonical-id layer and the state machine are unchanged either way.
+        self.class_names = dict(class_names) if class_names else {0: "swim", 1: "drown"}
+        self.drown_class_ids = tuple(drown_class_ids) if drown_class_ids else (1,)
+        self.draw_hud = draw_hud
 
         # Warm up GPU kernels so frame 0 has no cold-start latency spike
         dummy = np.zeros((self.imgsz, self.imgsz, 3), dtype=np.uint8)
@@ -445,6 +454,7 @@ class RealtimeDrowningPipeline:
                                 frame_width=frame.shape[1],
                                 frame_height=frame.shape[0],
                                 water_roi_polygon=active_roi,
+                                drown_class_ids=self.drown_class_ids,
                             )
                         )
 
@@ -482,7 +492,7 @@ class RealtimeDrowningPipeline:
 
                     infer_ms = (time.perf_counter() - t_frame_start) * 1000.0
                     inst_fps = 1000.0 / max(infer_ms, 1e-3)
-                    annotated = draw_realtime_hud(
+                    annotated = frame if not self.draw_hud else draw_realtime_hud(
                         frame,
                         states,
                         f_idx,
