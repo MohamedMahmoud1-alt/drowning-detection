@@ -8,6 +8,8 @@ venv/
 
 # Model weights and datasets (see docs/DATA.md)
 *.pt
+# ...except the inference checkpoint that ships with the repo (5.2 MB)
+!weights/best.pt
 *.pth
 *.onnx
 *.engine

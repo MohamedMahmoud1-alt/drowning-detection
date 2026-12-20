@@ -94,6 +94,8 @@ The full design, thresholds and event catalogue are in [`docs/ARCHITECTURE.md`](
 │   └── pool_bytetrack.yaml       ByteTrack settings tuned for pool scenes
 ├── notebooks/
 │   └── computer-vision.ipynb     Colab that builds, runs and benchmarks the pipeline
+├── weights/
+│   └── best.pt                   Trained YOLO26n checkpoint, 5.2 MB, swim/drown head
 ├── results/
 │   ├── training_results.csv      Per-epoch detector metrics
 │   ├── realtime_report_test_pool.json   Full run report on the 524-frame test clip
@@ -129,11 +131,11 @@ export TELEGRAM_ALERT_TIMEOUT_SEC=10   # HTTP timeout per attempt
 export TELEGRAM_ALERT_RETRIES=3        # attempts per message, with backoff
 ```
 
-Put the weights and a video somewhere outside the repository (see [Data and weights](#data-and-weights)) and run:
+The trained checkpoint ships with the repository at `weights/best.pt` (5.2 MB), so a clone can run inference without downloading anything. Put a video somewhere outside the repository (see [Data and weights](#data-and-weights)) and run:
 
 ```bash
 python src/run_demo.py \
-  --weights /path/to/best.pt \
+  --weights weights/best.pt \
   --source  /path/to/pool_clip.mp4 \
   --output  outputs/demo.mp4 \
   --report  outputs/demo_report.json
@@ -146,7 +148,7 @@ From Python:
 ```python
 from realtime_pipeline import RealtimeDrowningPipeline
 
-pipe = RealtimeDrowningPipeline(weights_path="best.pt", tracker_cfg="configs/pool_bytetrack.yaml")
+pipe = RealtimeDrowningPipeline(weights_path="weights/best.pt", tracker_cfg="configs/pool_bytetrack.yaml")
 for packet in pipe.stream(source="pool_clip.mp4", on_alert=lambda ev: print(ev["event_type"], ev["details"])):
     frame = packet["annotated_frame"]     # BGR frame with the HUD drawn
     states = packet["states"]             # per-swimmer status, timers, risk score
@@ -194,9 +196,9 @@ This is a notification path, not a safety system: it is only as good as the dete
 
 ## Data and weights
 
-The dataset, the trained weights, the source videos and the raw training runs are **not** in this repository — together they are about 900 MB. `docs/DATA.md` describes the dataset, the label format and where each artifact lives. The short version:
+The dataset, the source videos and the raw training runs are **not** in this repository — together they are about 900 MB. The trained checkpoint is, so a fresh clone can run the pipeline immediately. `docs/DATA.md` describes the dataset, the label format and where each artifact lives. The short version:
 
-- **Weights** — `best.pt` (5.2 MB, YOLO26n, classes `{0: swim, 1: drown}`), kept outside the repository. Any YOLO checkpoint with the same two-class head works; pass it with `--weights`.
+- **Weights** — `weights/best.pt` (5,407,685 bytes, YOLO26n, classes `{0: swim, 1: drown}`), committed to the repository and what the quick start above loads. It is the 10-epoch baseline described under Results, not a finished detector. Any YOLO checkpoint with the same two-class head also works; pass it with `--weights`.
 - **Dataset** — 91 clips, 48,070 labelled frames, 99,602 boxes (`swim` 75,096 · `drown` 24,506), in YOLO detection format with a `data.yaml`.
 - **Test clip** — a 524-frame pool sequence used for the benchmark numbers above.
 
