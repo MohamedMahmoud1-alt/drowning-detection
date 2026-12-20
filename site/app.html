@@ -197,10 +197,24 @@
           <div class="panel">
             <div class="panel-head">
               <h2 data-ar-key="app.clip.h">Your clip</h2>
-              <div class="right"><span class="chip chip-warn" data-ar-key="app.clip.chip">Your video · no model running</span></div>
+              <div class="right"><span class="chip chip-warn" data-det-head="clip" data-ar-key="app.clip.chip">Your video · no model running</span></div>
+            </div>
+            <div class="detbar-wrap">
+            <div class="detbar">
+              <label class="switch">
+                <input type="checkbox" data-det-toggle="clip" />
+                <span class="track" aria-hidden="true"></span>
+                <span class="switch-text" data-ar-key="app.det.toggle">Run the detector</span>
+              </label>
+              <span class="chip det-chip" data-det-chip="clip" dir="ltr" hidden></span>
+              <span class="det-status" data-det-status="clip"></span>
+            </div>
+            <p class="det-note" data-ar-key="app.det.honest">The project’s own YOLO26n detector, exported to ONNX and running in this tab on your CPU. Same weights as the recorded run. Drown-class precision at confidence 0.25 is 12.9 % — most boxes it calls drown are wrong. Source: docs/EVALUATION.md.</p>
+            <p class="det-note det-gap" data-ar-key="app.det.gap">Recorded run: 19.69 ms per frame on a T4, 53.2 FPS. Here: this device’s CPU through WebAssembly, at the rate in the readout above.</p>
             </div>
             <div class="cam" data-drop>
               <video class="player" data-clip-video controls playsinline preload="metadata" hidden></video>
+              <canvas class="det-layer" data-clip-canvas hidden></canvas>
               <div class="cam-overlay" data-clip-tag hidden><div class="cam-tag"><span class="dot"></span><span data-ar-key="app.clip.tag">Your video · not analysed</span></div></div>
               <div class="drop" data-clip-empty>
                 <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true" style="color:var(--ink-3)"><path d="M4 7.5A2.5 2.5 0 0 1 6.5 5h11A2.5 2.5 0 0 1 20 7.5v9A2.5 2.5 0 0 1 17.5 19h-11A2.5 2.5 0 0 1 4 16.5v-9Z"/><path d="M10 9.5v5l4.5-2.5-4.5-2.5Z"/></svg>
@@ -219,7 +233,7 @@
           <div>
             <div class="notice info">
               <span class="ico" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 8v5M12 16.5v.5"/><circle cx="12" cy="12" r="9"/></svg></span>
-              <div data-ar-key="app.clip.note">No model runs in this page. Detection needs the Python pipeline on a GPU, and this site is static files with no server. What you see is your video, untouched: no boxes, no clocks, no events, no alarms.</div>
+              <div data-det-note="clip" data-ar-key="app.clip.note">The detector is off. Turn it on to run the project’s own model on this clip, in this tab: the same weights as the recorded run, and nothing leaves the browser. While it is off you see your video untouched: no boxes, no clocks, no events.</div>
             </div>
             <div class="panel" style="margin-top:16px">
               <div class="panel-head"><h2 data-ar-key="app.mode.here">In this page</h2></div>
@@ -229,7 +243,7 @@
                   <li data-ar-key="app.clip.yes2">Playback, pause and scrub, with the browser’s own controls.</li>
                   <li data-ar-key="app.clip.yes3">Nothing is uploaded, stored or sent.</li>
                 </ul>
-                <p class="small" data-ar-key="app.mode.no">Not here: detection, tracking, submersion clocks, events, alarms.</p>
+                <p class="small" data-ar-key="app.mode.no">Not here: tracking, submersion clocks, events, alarms.</p>
                 <p class="small" data-ar-key="app.mode.where">The pipeline that does those lives in the repository and runs on a GPU. The recorded run on the first tab is its real output.</p>
               </div>
             </div>
@@ -240,10 +254,24 @@
           <div class="panel">
             <div class="panel-head">
               <h2 data-ar-key="app.cam.h">Device camera</h2>
-              <div class="right"><span class="chip chip-warn" data-ar-key="app.cam.chip">Browser camera · not analysed</span></div>
+              <div class="right"><span class="chip chip-warn" data-det-head="camera" data-ar-key="app.cam.chip">Browser camera · not analysed</span></div>
+            </div>
+            <div class="detbar-wrap">
+            <div class="detbar">
+              <label class="switch">
+                <input type="checkbox" data-det-toggle="camera" />
+                <span class="track" aria-hidden="true"></span>
+                <span class="switch-text" data-ar-key="app.det.toggle">Run the detector</span>
+              </label>
+              <span class="chip det-chip" data-det-chip="camera" dir="ltr" hidden></span>
+              <span class="det-status" data-det-status="camera"></span>
+            </div>
+            <p class="det-note" data-ar-key="app.det.honest">The project’s own YOLO26n detector, exported to ONNX and running in this tab on your CPU. Same weights as the recorded run. Drown-class precision at confidence 0.25 is 12.9 % — most boxes it calls drown are wrong. Source: docs/EVALUATION.md.</p>
+            <p class="det-note det-gap" data-ar-key="app.det.gap">Recorded run: 19.69 ms per frame on a T4, 53.2 FPS. Here: this device’s CPU through WebAssembly, at the rate in the readout above.</p>
             </div>
             <div class="cam">
               <video class="player" data-cam-video autoplay muted playsinline hidden></video>
+              <canvas class="det-layer" data-cam-canvas hidden></canvas>
               <div class="cam-overlay" data-cam-tag hidden><div class="cam-tag"><span class="dot"></span><span data-ar-key="app.cam.tag">Browser camera · not the pipeline</span></div></div>
               <div class="drop" data-cam-empty>
                 <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true" style="color:var(--ink-3)"><path d="M3 8.5A2.5 2.5 0 0 1 5.5 6h7A2.5 2.5 0 0 1 15 8.5v7a2.5 2.5 0 0 1-2.5 2.5h-7A2.5 2.5 0 0 1 3 15.5v-7Z"/><path d="m15 11 5-3v8l-5-3"/></svg>
@@ -261,7 +289,7 @@
           <div>
             <div class="notice info">
               <span class="ico" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 8v5M12 16.5v.5"/><circle cx="12" cy="12" r="9"/></svg></span>
-              <div data-ar-key="app.cam.note">This is the browser’s camera stream as it comes off the device. No model is running on it, nothing is analysed, saved or sent, and no lifeguard is watching this screen.</div>
+              <div data-det-note="camera" data-ar-key="app.cam.note">This is the browser’s camera stream as it comes off the device, and the detector is off. Nothing is analysed, saved or sent, and no lifeguard is watching this screen.</div>
             </div>
             <div class="panel" style="margin-top:16px">
               <div class="panel-head"><h2 data-ar-key="app.mode.here">In this page</h2></div>
@@ -271,7 +299,7 @@
                   <li data-ar-key="app.cam.yes2">One button turns it on, one turns it off and releases the camera.</li>
                   <li data-ar-key="app.cam.yes3">Nothing is uploaded, stored or sent.</li>
                 </ul>
-                <p class="small" data-ar-key="app.mode.no">Not here: detection, tracking, submersion clocks, events, alarms.</p>
+                <p class="small" data-ar-key="app.mode.no">Not here: tracking, submersion clocks, events, alarms.</p>
                 <p class="small" data-ar-key="app.mode.where">The pipeline that does those lives in the repository and runs on a GPU. The recorded run on the first tab is its real output.</p>
               </div>
             </div>
@@ -538,6 +566,7 @@
 <script src="assets/js/i18n.js"></script>
 <script src="assets/js/charts.js"></script>
 <script src="assets/js/ui.js"></script>
+<script src="assets/js/detect.js"></script>
 <script src="assets/js/app.js"></script>
 <script>NAJA.boot({ onLang: function(){ if (window.APP) window.APP.onLang(); } });</script>
 </body>
