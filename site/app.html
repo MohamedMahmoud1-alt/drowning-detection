@@ -97,18 +97,22 @@
       <section class="screen is-on" data-screen="detection">
         <div class="screen-head">
           <div>
-            <h1 data-ar-key="app.det.h">Detection replay</h1>
-            <p data-ar-key="app.det.sub">The recorded benchmark run, frame by frame. Every readout on this screen is the run's own telemetry; there is no camera behind it.</p>
+            <h1 data-ar-key="app.det.h">Detection</h1>
+            <p data-ar-key="app.det.sub">Three ways into the same screen: the recorded benchmark run, a clip of your own, or this device’s camera. Only the recorded run has the model’s output behind it.</p>
           </div>
           <div class="spacer"></div>
-          <span class="chip"><span data-ar-key="app.det.chip">524 frames · 17.4 s · one T4</span></span>
+          <div class="tabs" role="group" aria-label="Detection source" data-modes>
+            <button type="button" data-mode="replay" aria-pressed="true" data-ar-key="app.mode.replay">Recorded run</button>
+            <button type="button" data-mode="clip" aria-pressed="false" data-ar-key="app.mode.clip">Your clip</button>
+            <button type="button" data-mode="camera" aria-pressed="false" data-ar-key="app.mode.cam">Device camera</button>
+          </div>
         </div>
 
-        <div class="grid-det">
+        <div class="grid-det" data-mode-panel="replay">
           <div class="panel">
             <div class="panel-head">
               <h2 data-ar-key="app.det.cam">Pool cam 01 — recorded</h2>
-              <div class="right"><span class="chip chip-warn"><span data-ar-key="app.det.rec">Replay</span></span></div>
+              <div class="right"><span class="chip"><span data-ar-key="app.det.chip">524 frames · 17.4 s · one T4</span></span><span class="chip chip-warn"><span data-ar-key="app.det.rec">Replay</span></span></div>
             </div>
             <div class="cam">
               <img src="assets/frame_02.jpg" width="1000" height="468" alt="Recorded pipeline output with swimmer boxes and submerged markers" data-ar-alt="app.det.alt" />
@@ -180,7 +184,7 @@
           </div>
         </div>
 
-        <div class="panel stream">
+        <div class="panel stream" data-mode-panel="replay">
           <div class="panel-head">
             <h2 data-ar-key="app.stream.h">Event stream</h2>
             <div class="right"><span class="chip" data-ar-key="app.stream.chip">0 alarms</span></div>
@@ -189,6 +193,91 @@
             <div class="stream-empty" data-ar-key="app.stream.empty">Press play, or drag the timeline, to read the events as the run produced them.</div>
           </div>
         </div>
+        <div class="grid-det" data-mode-panel="clip" hidden>
+          <div class="panel">
+            <div class="panel-head">
+              <h2 data-ar-key="app.clip.h">Your clip</h2>
+              <div class="right"><span class="chip chip-warn" data-ar-key="app.clip.chip">Your video · no model running</span></div>
+            </div>
+            <div class="cam" data-drop>
+              <video class="player" data-clip-video controls playsinline preload="metadata" hidden></video>
+              <div class="cam-overlay" data-clip-tag hidden><div class="cam-tag"><span class="dot"></span><span data-ar-key="app.clip.tag">Your video · not analysed</span></div></div>
+              <div class="drop" data-clip-empty>
+                <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true" style="color:var(--ink-3)"><path d="M4 7.5A2.5 2.5 0 0 1 6.5 5h11A2.5 2.5 0 0 1 20 7.5v9A2.5 2.5 0 0 1 17.5 19h-11A2.5 2.5 0 0 1 4 16.5v-9Z"/><path d="M10 9.5v5l4.5-2.5-4.5-2.5Z"/></svg>
+                <p class="drop-h" data-ar-key="app.clip.drop">Drop a video here</p>
+                <button class="btn btn-solid btn-sm" type="button" data-clip-pick data-ar-key="app.clip.pick">Choose a file</button>
+                <p class="drop-hint" data-ar-key="app.clip.hint">MP4, WebM or MOV. The browser opens it in this tab; it is never uploaded.</p>
+              </div>
+              <input type="file" accept="video/*" class="sr-only" data-clip-input tabindex="-1" />
+            </div>
+            <div class="cam-caption" data-clip-meta></div>
+            <div class="panel-foot">
+              <button class="btn btn-sm" type="button" data-clip-clear data-ar-key="app.clip.clear" hidden>Remove file</button>
+              <span data-ar-key="app.clip.foot">Nothing on this screen is measured, timed or recorded.</span>
+            </div>
+          </div>
+          <div>
+            <div class="notice info">
+              <span class="ico" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 8v5M12 16.5v.5"/><circle cx="12" cy="12" r="9"/></svg></span>
+              <div data-ar-key="app.clip.note">No model runs in this page. Detection needs the Python pipeline on a GPU, and this site is static files with no server. What you see is your video, untouched: no boxes, no clocks, no events, no alarms.</div>
+            </div>
+            <div class="panel" style="margin-top:16px">
+              <div class="panel-head"><h2 data-ar-key="app.mode.here">In this page</h2></div>
+              <div class="panel-body">
+                <ul class="yesno">
+                  <li data-ar-key="app.clip.yes1">Your file plays in this tab, read from your own disk.</li>
+                  <li data-ar-key="app.clip.yes2">Playback, pause and scrub, with the browser’s own controls.</li>
+                  <li data-ar-key="app.clip.yes3">Nothing is uploaded, stored or sent.</li>
+                </ul>
+                <p class="small" data-ar-key="app.mode.no">Not here: detection, tracking, submersion clocks, events, alarms.</p>
+                <p class="small" data-ar-key="app.mode.where">The pipeline that does those lives in the repository and runs on a GPU. The recorded run on the first tab is its real output.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid-det" data-mode-panel="camera" hidden>
+          <div class="panel">
+            <div class="panel-head">
+              <h2 data-ar-key="app.cam.h">Device camera</h2>
+              <div class="right"><span class="chip chip-warn" data-ar-key="app.cam.chip">Browser camera · not analysed</span></div>
+            </div>
+            <div class="cam">
+              <video class="player" data-cam-video autoplay muted playsinline hidden></video>
+              <div class="cam-overlay" data-cam-tag hidden><div class="cam-tag"><span class="dot"></span><span data-ar-key="app.cam.tag">Browser camera · not the pipeline</span></div></div>
+              <div class="drop" data-cam-empty>
+                <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true" style="color:var(--ink-3)"><path d="M3 8.5A2.5 2.5 0 0 1 5.5 6h7A2.5 2.5 0 0 1 15 8.5v7a2.5 2.5 0 0 1-2.5 2.5h-7A2.5 2.5 0 0 1 3 15.5v-7Z"/><path d="m15 11 5-3v8l-5-3"/></svg>
+                <p class="drop-h" data-ar-key="app.cam.idle">Camera off.</p>
+                <button class="btn btn-solid btn-sm" type="button" data-cam-start data-ar-key="app.cam.start">Turn on camera</button>
+                <p class="drop-hint" data-ar-key="app.cam.perm">The browser will ask for permission. Nothing is recorded, analysed or sent.</p>
+              </div>
+            </div>
+            <div class="cam-caption" data-cam-status></div>
+            <div class="panel-foot">
+              <button class="btn btn-sm" type="button" data-cam-stop data-ar-key="app.cam.stop" hidden>Turn off camera</button>
+              <span data-ar-key="app.cam.foot">Leaving this tab turns the camera off.</span>
+            </div>
+          </div>
+          <div>
+            <div class="notice info">
+              <span class="ico" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 8v5M12 16.5v.5"/><circle cx="12" cy="12" r="9"/></svg></span>
+              <div data-ar-key="app.cam.note">This is the browser’s camera stream as it comes off the device. No model is running on it, nothing is analysed, saved or sent, and no lifeguard is watching this screen.</div>
+            </div>
+            <div class="panel" style="margin-top:16px">
+              <div class="panel-head"><h2 data-ar-key="app.mode.here">In this page</h2></div>
+              <div class="panel-body">
+                <ul class="yesno">
+                  <li data-ar-key="app.cam.yes1">The browser’s own camera feed, with its permission prompt.</li>
+                  <li data-ar-key="app.cam.yes2">One button turns it on, one turns it off and releases the camera.</li>
+                  <li data-ar-key="app.cam.yes3">Nothing is uploaded, stored or sent.</li>
+                </ul>
+                <p class="small" data-ar-key="app.mode.no">Not here: detection, tracking, submersion clocks, events, alarms.</p>
+                <p class="small" data-ar-key="app.mode.where">The pipeline that does those lives in the repository and runs on a GPU. The recorded run on the first tab is its real output.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+
       </section>
 
       <!-- ============ POOL ============ -->

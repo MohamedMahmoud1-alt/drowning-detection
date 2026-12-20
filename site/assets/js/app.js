@@ -18,6 +18,7 @@
 
   function go(name, push) {
     if (SCREENS.indexOf(name) < 0) name = 'detection';
+    if (name !== 'detection' && typeof stopCamera === 'function') stopCamera();
     $$('.screen').forEach(function (s) { s.classList.toggle('is-on', s.getAttribute('data-screen') === name); });
     $$('.side-link').forEach(function (b) {
       if (b.getAttribute('data-go') === name) b.setAttribute('aria-current', 'page');
@@ -429,8 +430,203 @@
     mount.innerHTML = html;
   }
 
+  /* ---------------- detection modes: replay / your clip / device camera ---------------- */
+  var modeBtns = $$('[data-modes] [data-mode]');
+  var modePanels = $$('[data-mode-panel]');
+  var clipInput = $('[data-clip-input]'), clipVideo = $('[data-clip-video]');
+  var clipEmpty = $('[data-clip-empty]'), clipTag = $('[data-clip-tag]');
+  var clipMeta = $('[data-clip-meta]'), clipClear = $('[data-clip-clear]');
+  var clipPick = $('[data-clip-pick]'), dropEl = $('[data-drop]');
+  var camVideo = $('[data-cam-video]'), camEmpty = $('[data-cam-empty]'), camTag = $('[data-cam-tag]');
+  var camStatus = $('[data-cam-status]'), camStart = $('[data-cam-start]'), camStop = $('[data-cam-stop]');
+
+  var clip = { url: null, name: '', size: 0, w: 0, h: 0, dur: 0, err: '' };
+  var cam = { stream: null, state: 'idle' };
+  var mode = 'replay';
+
+  function setMode(m) {
+    mode = m;
+    if (m !== 'camera') stopCamera();
+    if (m !== 'replay' && state.playing) setPlaying(false);
+    modeBtns.forEach(function (b) {
+      b.setAttribute('aria-pressed', b.getAttribute('data-mode') === m ? 'true' : 'false');
+    });
+    modePanels.forEach(function (p) { p.hidden = p.getAttribute('data-mode-panel') !== m; });
+  }
+  modeBtns.forEach(function (b) {
+    b.addEventListener('click', function () { setMode(b.getAttribute('data-mode')); });
+  });
+
+  function setCamEmpty(el, empty) {
+    var c = el && el.closest ? el.closest('.cam') : null;
+    if (c) c.classList.toggle('is-empty', !!empty);
+  }
+  function fmtSize(b) {
+    if (!b) return '';
+    return b >= 1048576 ? (b / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB';
+  }
+  function esc(t) {
+    return String(t).replace(/[&<>"]/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
+    });
+  }
+  function fmtDur(sec) {
+    if (!sec || !isFinite(sec)) return '';
+    var m = Math.floor(sec / 60), r = Math.round(sec - m * 60);
+    if (r === 60) { m += 1; r = 0; }
+    return (m ? m + ' min ' : '') + r + ' s';
+  }
+  function renderClipMeta() {
+    if (!clipMeta) return;
+    if (clip.err) { clipMeta.textContent = T('app.clip.' + clip.err); return; }
+    if (!clip.url) { clipMeta.textContent = T('app.clip.none'); return; }
+    var bits = [clip.name];
+    if (clip.w && clip.h) bits.push(clip.w + '\u00d7' + clip.h);
+    var d = fmtDur(clip.dur); if (d) bits.push(d);
+    var sz = fmtSize(clip.size); if (sz) bits.push(sz);
+    // file facts are Latin/numeric: keep them in one LTR run so RTL does not reorder them
+    clipMeta.innerHTML = '<span dir="ltr">' + bits.map(esc).join(' \u00b7 ') + '</span>';
+  }
+  function clearClip() {
+    if (clip.url) URL.revokeObjectURL(clip.url);
+    clip = { url: null, name: '', size: 0, w: 0, h: 0, dur: 0, err: '' };
+    if (clipVideo) {
+      try { clipVideo.pause(); } catch (e) {}
+      clipVideo.removeAttribute('src');
+      try { clipVideo.load(); } catch (e) {}
+      clipVideo.hidden = true;
+    }
+    if (clipEmpty) clipEmpty.hidden = false;
+    if (clipTag) clipTag.hidden = true;
+    if (clipClear) clipClear.hidden = true;
+    setCamEmpty(clipVideo, true);
+    renderClipMeta();
+  }
+  function attachClip() {
+    if (clipEmpty) clipEmpty.hidden = true;
+    setCamEmpty(clipVideo, false);
+    if (clipVideo) {
+      clipVideo.hidden = false;
+      clipVideo.src = clip.url;
+      clipVideo.onloadedmetadata = function () {
+        clip.w = clipVideo.videoWidth; clip.h = clipVideo.videoHeight; clip.dur = clipVideo.duration;
+        renderClipMeta();
+      };
+      clipVideo.onerror = function () { clip.err = 'errplay'; renderClipMeta(); };
+      var pr = clipVideo.play();
+      if (pr && pr.catch) pr.catch(function () {});
+    }
+    if (clipTag) clipTag.hidden = false;
+    if (clipClear) clipClear.hidden = false;
+    renderClipMeta();
+  }
+  function loadClip(file) {
+    if (!file) return;
+    var okType = /^video\//.test(file.type || '') || /\.(mp4|webm|mov|m4v|ogv|ogg)$/i.test(file.name || '');
+    if (!okType) { clearClip(); clip.err = 'errtype'; renderClipMeta(); return; }
+    if (clip.url) URL.revokeObjectURL(clip.url);
+    clip = { url: URL.createObjectURL(file), name: file.name, size: file.size, w: 0, h: 0, dur: 0, err: '' };
+    attachClip();
+  }
+  if (clipPick && clipInput) clipPick.addEventListener('click', function () { clipInput.click(); });
+  if (clipInput) clipInput.addEventListener('change', function () {
+    loadClip(clipInput.files && clipInput.files[0]);
+    clipInput.value = '';
+  });
+  if (clipClear) clipClear.addEventListener('click', clearClip);
+  if (dropEl) {
+    ['dragenter', 'dragover'].forEach(function (ev) {
+      dropEl.addEventListener(ev, function (e) {
+        e.preventDefault();
+        if (clipEmpty && !clipEmpty.hidden) clipEmpty.classList.add('is-over');
+      });
+    });
+    ['dragleave', 'dragend'].forEach(function (ev) {
+      dropEl.addEventListener(ev, function () { if (clipEmpty) clipEmpty.classList.remove('is-over'); });
+    });
+    dropEl.addEventListener('drop', function (e) {
+      e.preventDefault();
+      if (clipEmpty) clipEmpty.classList.remove('is-over');
+      var f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+      if (f) { setMode('clip'); loadClip(f); }
+    });
+  }
+
+  function renderCamStatus() {
+    if (!camStatus) return;
+    camStatus.textContent = T('app.cam.' + cam.state);
+  }
+  function camIdleUi() {
+    setCamEmpty(camVideo, true);
+    if (camVideo) { try { camVideo.pause(); } catch (e) {} camVideo.srcObject = null; camVideo.hidden = true; }
+    if (camEmpty) camEmpty.hidden = false;
+    if (camTag) camTag.hidden = true;
+    if (camStop) camStop.hidden = true;
+    if (camStart) camStart.hidden = false;
+  }
+  function stopCamera() {
+    if (cam.stream) {
+      cam.stream.getTracks().forEach(function (t) { try { t.stop(); } catch (e) {} });
+      cam.stream = null;
+    }
+    camIdleUi();
+    if (cam.state === 'on' || cam.state === 'starting') cam.state = 'stopped';
+    renderCamStatus();
+  }
+  function camErrName(e) {
+    var n = (e && e.name) || '';
+    if (n === 'NotAllowedError' || n === 'SecurityError' || n === 'PermissionDeniedError') return 'denied';
+    if (n === 'NotFoundError' || n === 'DevicesNotFoundError' || n === 'OverconstrainedError') return 'nocam';
+    if (n === 'NotReadableError' || n === 'TrackStartError' || n === 'AbortError') return 'busy';
+    return 'other';
+  }
+  function startCamera() {
+    var md = navigator.mediaDevices;
+    if (!md || !md.getUserMedia) { cam.state = 'insecure'; renderCamStatus(); return; }
+    cam.state = 'starting';
+    renderCamStatus();
+    md.getUserMedia({ video: true, audio: false }).then(function (s) {
+      cam.stream = s;
+      cam.state = 'on';
+      if (camVideo) {
+        camVideo.srcObject = s;
+        camVideo.hidden = false;
+        var pr = camVideo.play();
+        if (pr && pr.catch) pr.catch(function () {});
+      }
+      if (camEmpty) camEmpty.hidden = true;
+      if (camTag) camTag.hidden = false;
+      if (camStart) camStart.hidden = true;
+      setCamEmpty(camVideo, false);
+      if (camStop) camStop.hidden = false;
+      renderCamStatus();
+      var track = s.getVideoTracks && s.getVideoTracks()[0];
+      if (track && track.addEventListener) {
+        track.addEventListener('ended', function () {
+          if (cam.state !== 'on') return;
+          cam.stream = null;
+          cam.state = 'stopped';
+          camIdleUi();
+          renderCamStatus();
+        });
+      }
+    }).catch(function (e) {
+      cam.state = camErrName(e);
+      renderCamStatus();
+    });
+  }
+  if (camStart) camStart.addEventListener('click', startCamera);
+  if (camStop) camStop.addEventListener('click', function () { stopCamera(); });
+  window.addEventListener('pagehide', function () { if (cam.stream) stopCamera(); });
+
   /* ---------------- boot ---------------- */
   function init() {
+    var qm = /[?&]mode=(replay|clip|camera)/.exec(location.search);
+    setMode(qm ? qm[1] : 'replay');
+    setCamEmpty(clipVideo, true);
+    setCamEmpty(camVideo, true);
+    renderClipMeta();
+    renderCamStatus();
     buildTicks();
     buildPool();
     select(selected);
@@ -460,6 +656,8 @@
     renderMatrix();
     renderFrame();
     if (drill.phase === 'idle') resetDrill();
+    renderClipMeta();
+    renderCamStatus();
     var mount = $('[data-spark]');
     if (mount && NAJA.sparkline) NAJA.sparkline(mount, telemetry.map(function (r) { return r[1]; }), { max: 40, ref: 33.3, h: 56 });
     go($$('.screen').filter(function (s) { return s.classList.contains('is-on'); })[0].getAttribute('data-screen'), false);
