@@ -13,6 +13,7 @@ The `drown` label is not a per-frame annotation of drowning. It is a clip-level 
 | Source videos in the dataset | 62 |
 | Clip segments in the dataset | 91 |
 | Source videos carrying a `drown` box in 95 % or more of their frames | 29 |
+| Source videos with exactly one `drown` box in every frame | 22 |
 
 Consequence: per-frame `drown` detection is not a learnable task on this data, and the per-class numbers in `EVALUATION.md` describe the detector's ability to reproduce a clip-level stamp, not to find the moment of drowning. Any attempt to improve the drown class has to change the formulation, not the epoch count.
 
