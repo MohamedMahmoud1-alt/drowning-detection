@@ -129,8 +129,27 @@
       playBtn.textContent = on ? T('app.det.pause') : T('app.det.play');
     }
     if (on) {
-      if (state.frame >= telemetry.length - 2) state.frame = 0;
+      var restart = state.frame >= telemetry.length - 2;
+      if (restart) state.frame = 0;
+      syncReplayVideo(restart);
       requestAnimationFrame(tick);
+    } else {
+      syncReplayVideo(false);
+    }
+  }
+
+  /* the recorded run has real footage behind it: play it with the timeline so the
+     picture moves, and pause it whenever the replay is paused or another mode opens */
+  var replayVideo = $('[data-replay-video]');
+  function syncReplayVideo(restart) {
+    if (!replayVideo) return;
+    replayVideo.playbackRate = state.speed;
+    if (state.playing) {
+      if (restart) { try { replayVideo.currentTime = 0; } catch (e) {} }
+      var pr = replayVideo.play();
+      if (pr && pr.catch) pr.catch(function () {});
+    } else {
+      try { replayVideo.pause(); } catch (e) {}
     }
   }
 
@@ -138,6 +157,7 @@
   if (speedBtn) speedBtn.addEventListener('click', function () {
     state.speed = state.speed === 1 ? 2 : state.speed === 2 ? 4 : 1;
     speedBtn.textContent = state.speed + '×';
+    if (replayVideo) replayVideo.playbackRate = state.speed;
   });
   if (trackEl) {
     var seek = function (clientX) {
@@ -455,6 +475,7 @@
       if (e.chip) { e.chip.hidden = true; e.chip.textContent = ''; }
     });
     if (m !== 'replay' && state.playing) setPlaying(false);
+    if (m !== 'replay' && replayVideo) { try { replayVideo.pause(); } catch (e) {} }
     modeBtns.forEach(function (b) {
       b.setAttribute('aria-pressed', b.getAttribute('data-mode') === m ? 'true' : 'false');
     });
