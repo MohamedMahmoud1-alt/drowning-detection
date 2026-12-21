@@ -452,7 +452,6 @@ window.NAJA = window.NAJA || {};
     'app.m.size': 'حجم الأوزان',
     'app.m.map': 'mAP@50، أفضل دورة',
     'app.m.recall': 'استدعاء الغرق',
-    'app.m.prec': 'دقة الغرق',
     'app.m.speed': 'معدل المعالجة',
     'app.m.matrix': 'مصفوفة الالتباس في التحقق',
     'app.m.matrixcap': 'الصفوف ما توقّعه النموذج، والأعمدة ما كانت عليه المربعات فعلًا. الأعداد من docs/EVALUATION.md.',

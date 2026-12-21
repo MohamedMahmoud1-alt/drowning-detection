@@ -580,6 +580,9 @@ html[lang="ar"] .drill-log{font-family:var(--font-mono)}
 .model-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;align-items:start}
 .stat-list{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--line);border:1px solid var(--line);border-radius:12px;overflow:hidden}
 .stat-list .s{background:var(--surface);padding:12px 14px}
+/* an odd number of tiles leaves one cell empty; let the last one take the row
+   rather than showing a hole where a measurement used to be */
+.stat-list .s:last-child:nth-child(odd){grid-column:1 / -1}
 .stat-list .k{font-family:var(--font-mono);font-size:9.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--ink-3)}
 html[lang="ar"] .stat-list .k{font-family:var(--font-ar);letter-spacing:0;text-transform:none;font-size:11px}
 .stat-list .v{font-size:19px;font-weight:500;margin-top:4px;font-variant-numeric:tabular-nums}
