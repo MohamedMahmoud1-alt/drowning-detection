@@ -34,7 +34,7 @@ only need the detector. Part 3 (n8n) is separate and optional.
 
 | Thing | Needed for | How to check |
 | --- | --- | --- |
-| Git for Windows | getting the code, and part 3's `up.sh` | `git --version` |
+| Git for Windows | getting the code | `git --version` |
 | Python 3.10 – 3.12, 64-bit | parts 1 and 2 | `py -3 --version` |
 | Docker Desktop | part 3 only | `docker version` |
 | Node.js 20 LTS or newer | part 3 only (two helper scripts) | `node -v` |
@@ -282,17 +282,18 @@ Copy-Item env.template .env
 notepad .env
 ```
 
-Five values must be set before anything starts:
+Six values must be set before anything starts:
 
 | Line in `.env` | What goes there |
 | --- | --- |
 | `LIFEGUARD_CHAT_ID` | the lifeguard's chat id from 3.2 |
 | `SUPERVISOR_CHAT_ID` | your own chat id from 3.2 |
 | `SUPERVISOR_EMAIL` | where the escalation and closing report go |
-| `ACK_SIGNING_SECRET` | `py -3 -c "import secrets; print(secrets.token_urlsafe(32))"` |
-| `N8N_ENCRYPTION_KEY` | `py -3 -c "import secrets; print(secrets.token_hex(32))"` |
+| `ACK_SIGNING_SECRET` | `node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"` |
+| `N8N_ENCRYPTION_KEY` | `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"` |
+| `TELEGRAM_BOT_TOKEN` | the same bot token as above. n8n sends with it; the poller needs it to collect the button taps |
 
-Windows has no `openssl` in PowerShell, hence the two `python` one-liners. Keep
+Windows has no `openssl` in PowerShell, hence the two one-liners. Keep
 `N8N_ENCRYPTION_KEY` somewhere: if it changes after you attach credentials, n8n
 cannot decrypt them and all four have to be entered again.
 
@@ -301,39 +302,43 @@ cannot decrypt them and all four have to be entered again.
 
 ### 3.4 Start it
 
-**With Git Bash** (installed with Git for Windows; it is the shell `up.sh` is
-written for):
+One PowerShell entry point does the checks, starts everything, waits for it and
+imports the workflow:
 
-```bash
-cd integrations/n8n/deploy
-./up.sh
+```powershell
+cd integrations\n8n\deploy
+powershell -ExecutionPolicy Bypass -File .\up.ps1
 ```
 
-It checks the five values, checks the port, starts n8n and Postgres, waits for
-health, imports and activates the workflow, and prints what is left to do.
-Re-running it is safe.
+`-ExecutionPolicy Bypass` is needed because a fresh Windows profile refuses to run
+a downloaded `.ps1` at all. It applies to that one invocation only.
 
-> If `./up.sh` fails with `/bin/bash^M: bad interpreter` or a line of
-> `$'\r': command not found`, Git converted the file to Windows line endings on
-> checkout. Fix it once with `sed -i 's/\r$//' up.sh` in Git Bash, or avoid bash
-> entirely and use the PowerShell block below.
+The first run does nothing but create `deploy\.env` from the template and list
+what to fill in. Fill it in as in 3.3 and run it again. It then names any value
+still empty, checks that Docker Desktop is running and that the port is free,
+starts **three containers** with `docker compose` (n8n, Postgres, and the Telegram
+poller), waits for `/healthz`, imports and activates the workflow, and prints what
+is left to do. Re-running it is safe.
 
-**Or the PowerShell equivalent**, which is exactly what `up.sh` does minus its
-pre-flight checks:
+If `node` is missing or the import cannot authenticate, the workflow can always be
+imported by hand: **n8n -> Workflows -> Import from File ->
+`workflows\drowning-incident-alert.json`**. The automatic import uses
+`N8N_API_KEY` from **Settings -> n8n API -> Create an API key**, or
+`N8N_EMAIL` + `N8N_PASSWORD` for the owner account.
+
+Manual equivalent, if you would rather see each step:
 
 ```powershell
 docker compose up -d
-docker compose ps            # wait until n8n is "running" and postgres is "healthy"
+docker compose ps            # n8n, postgres and poller, all Up
 node import-workflow.mjs
 ```
 
-In PowerShell, typing `bash` may start WSL rather than Git Bash. If `bash up.sh`
-does something unexpected, use the block above.
+`up.sh` in the same directory is the macOS and Linux twin of `up.ps1`; the two do
+the same checks and print the same next steps. On Windows, use `up.ps1`.
 
-Then open <http://localhost:5678>, finish the owner account, and create an API
-key: **Settings -> n8n API -> Create an API key**. Paste it into `.env` as
-`N8N_API_KEY` and run `node import-workflow.mjs` again so the import can
-authenticate without your password.
+The full kit, including what each container does and how to read its logs, is
+[`integrations/n8n/deploy/README.md`](../integrations/n8n/deploy/README.md).
 
 ### 3.5 Attach the four credentials
 
@@ -366,20 +371,21 @@ like a single pixel, that is expected: the test uses `site/assets/frame_01.jpg` 
 it exists and an embedded 1x1 JPEG when it does not, and that file is not in the
 repository. Nothing else about the chain changes.
 
-### 3.7 The ACK button needs a public URL
+### 3.7 The ACK button works without a public URL
 
-Telegram has to reach your n8n to deliver the button tap, and it cannot reach
-`localhost`. Everything except the button works without this: the alert arrives,
-the button spins forever, and the escalation still fires.
+The button is delivered by Telegram, and Telegram cannot reach `localhost`. The kit
+solves that with the **poller** container: it collects the button taps and hands
+them to n8n from inside the compose network. `up.ps1` starts it with the rest, and
+`docker compose logs -f poller` shows each tap arriving.
 
-```powershell
-cloudflared tunnel --url http://localhost:5678
-```
+If the poller is not running, the alert still arrives and the escalation still
+fires, but the button spins forever. Start it with `docker compose up -d poller`.
 
-Put the `https://...trycloudflare.com` URL it prints into `.env` as `WEBHOOK_URL`
-(with the trailing slash), then `docker compose up -d` again and re-activate the
-workflow. The tunnel URL changes every time you restart it; update `WEBHOOK_URL`
-and re-activate when it does.
+A tunnel (`cloudflared tunnel --url http://localhost:5678`, or ngrok) is only
+needed if you later move n8n to a host with a hostname and want Telegram to call it
+directly. Then put the `https://...` URL into `.env` as `WEBHOOK_URL` with the
+trailing slash, run `docker compose up -d` and re-activate the workflow. Leave
+`WEBHOOK_URL` at `http://localhost:5678/` otherwise.
 
 You do **not** need `integrations/n8n/ack_service/` for this. It is only for the
 WhatsApp channel, which cannot send a button; the Telegram path signs and verifies
@@ -427,9 +433,9 @@ docker compose down -v     # full reset: ledger, credentials, encryption key
 | Site loads, no boxes, "The model could not be loaded" | the page was opened from `file://` | serve it: `start_local.py`, or `py -3 -m http.server 8000 --directory site` |
 | Boxes but 3-5 fps in the browser | single-thread WASM, or a slow machine | use `start_local.py` (sends the isolation headers), and try the CPU/GPU switch |
 | `dockerDesktopLinuxEngine` error | Docker Desktop not running | start it, wait for "Engine running", `docker version` |
-| `up.sh` : `bad interpreter` / `$'\r'` | Git converted the script to CRLF | `sed -i 's/\r$//' up.sh` in Git Bash, or use the PowerShell block |
+| `up.ps1` will not run, "running scripts is disabled" | PowerShell execution policy | run it as `powershell -ExecutionPolicy Bypass -File .\up.ps1` |
 | Smoke test: 404 from the webhook | the workflow is not active | `node import-workflow.mjs`, or the toggle in the editor |
-| Alert arrives, button spins forever | `WEBHOOK_URL` is localhost | step 3.7, a tunnel |
+| Alert arrives, button spins forever | the poller is not running | `docker compose up -d poller`, see 3.7 |
 | Alert photo is one pixel | `site/assets/frame_01.jpg` is not in the repo | expected, see 3.6 |
 | Annotated video will not play | the writer uses MPEG-4 Part 2 (`mp4v`) in an `.mp4` container, which some Windows players reject | open it in VLC, or write `.avi` instead: `--output outputs\demo.avi` |
 
@@ -446,15 +452,17 @@ else was executed on a clean clone:
 - `pip install -r requirements.txt` into a fresh venv, then
   `src/run_demo.py` on `site/assets/demo_clip.mp4`: 300 frames, 41 ms/frame,
   21 FPS, 31 events, annotated MP4 written and decoded back.
-- `python -m pytest tests integrations/n8n/tests`: 201 passed.
+- `python -m pytest tests integrations/n8n/tests`: 213 passed, 6 skipped.
 - The site served locally two ways, then loaded in headless Chrome with the
   detector switched on and a clip loaded: `state: running`, boxes drawn on the
   canvas, no console errors. Also tested from `file://`, which fails exactly as
   described in part 2.
-- `up.sh` with no `.env`, with an incomplete `.env`, and with its port already in
-  use: it wrote the template, named the five missing values, and told you to move
-  to `N8N_PORT=5679`. Docker itself was not available, so the compose path was not
-  started end to end.
+- `up.sh` (the macOS and Linux twin of `up.ps1`, same checks) with no `.env`, with
+  an incomplete `.env`, and with its port already in use: it wrote the template,
+  named the missing values, and told you to move to `N8N_PORT=5679`. Docker itself
+  was not available on the machine used to write this, so the compose path was not
+  started end to end, and `up.ps1` was not run on Windows here; it is documented
+  from the kit and from the PowerShell error messages it guards against.
 
 ---
 
@@ -475,6 +483,6 @@ python3 -m venv .venv
 - On Linux, `pip install torch` from PyPI pulls the CUDA wheels as well; use
   `--index-url https://download.pytorch.org/whl/cpu` first if there is no NVIDIA GPU.
 - The venv is `.venv/bin/` rather than `.venv\Scripts\`, and `python3` rather than `py -3`.
-- Part 3 is identical, except `up.sh` needs no Git Bash workaround, and
+- Part 3 is the same kit: `up.sh` instead of `up.ps1`, no execution-policy flag, and
   `openssl rand -hex 32` is available for `N8N_ENCRYPTION_KEY`.
 - To find what holds a port: `lsof -i :8000` (macOS and Linux), then `kill <pid>`.
