@@ -249,7 +249,7 @@
           <p class="chart-sub" data-ar-key="c4.s">The fine-tuned model, starting from a drowning checkpoint, reaches 0.928 overall on the split committed in December, whose test set begins one frame after training ends, and 0.812 on that split's drowning class. Its capacity-matched control, the same architecture from a COCO start, reaches 0.757 overall and 0.545 on drowning. Rebuilt with the buffer dropped, so test starts 432 frames after training, the drowning class falls to 0.117 with recall 0.000. On the project's own footage the fine-tuned model scores 0.006, and 0.000 when both sides are rebuilt as matched 224 px crops.</p>
           <div class="chart" data-chart="transfer"></div>
         </div>
-        <figcaption><span data-ar-key="c4.cap">Holding the architecture fixed and changing only the starting weights moved drowning mAP@50 from 0.545 to 0.812, +0.267. A four-times-larger model from the same COCO start moved it by +0.010, from 0.535 to 0.545, so the gain is the drowning pretraining and not the capacity.</span><span class="src">experiments/external-datasets-2026-12/results-gpu.md</span></figcaption>
+        <figcaption><span data-ar-key="c4.cap">Holding the architecture fixed and changing only the starting weights moved drowning mAP@50 from 0.545 to 0.733 on the protocol-corrected run, about +0.19; the published +0.267 came from a 0.812 that did not reproduce. A four-times-larger model from the same COCO start moved it by +0.010, from 0.535 to 0.545, so the gain is the drowning pretraining and not the capacity.</span><span class="src">experiments/external-datasets-2026-12/results-gpu.md · docs/uddd-gap150-2026-12-21.md</span></figcaption>
       </figure>
 
       <figure class="wide">
