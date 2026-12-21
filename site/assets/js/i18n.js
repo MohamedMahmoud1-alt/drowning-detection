@@ -32,7 +32,6 @@ window.NAJA = window.NAJA || {};
 
     'm.fps': 'متوسط الإطارات في الثانية من الطرف إلى الطرف، على Tesla T4 واحدة',
     'm.lat': 'متوسط زمن الإطار؛ والشريحة 95 عند 20.94 مللي ثانية من ميزانية 33.3',
-    'm.prec': 'دقة صنف الغرق عند عتبة ثقة 0.25؛ والاستدعاء 43.9 %',
     'm.alarms': 'إنذارات بأي درجة على المقطع الوحيد الذي جرى قياسه',
 
     'r.raw': 'مخططات Ultralytics الأصلية، منسوخة من results/figures ولمن يريد الملفات كما هي: <a href="assets/BoxPR_curve.png">BoxPR_curve.png</a> · <a href="assets/confusion_matrix.png">confusion_matrix.png</a> · <a href="assets/realtime_benchmark_test_pool.png">realtime_benchmark_test_pool.png</a>',
@@ -79,7 +78,7 @@ window.NAJA = window.NAJA || {};
 
     'c2.t': 'لكل صنف، عند عتبة 0.25',
     'c2.u': 'بالمئة',
-    'c2.s': 'الخط المتقطع هو ما يحصل عليه مصنّف يقول «غرق» عن كل مربع: دقة 24.3 %. وصنف الغرق يقع تحته.',
+    'c2.s': 'الدقة والاستدعاء لكل صنف عند عتبة 0.25، من مصفوفة الالتباس نفسها.',
     'c2.cap': 'محسوبة من أعداد مصفوفة الالتباس المنشورة (الصفوف توقّعات، والأعمدة الحقيقة) في مرور التحقق.',
 
     'c3.t': 'زمن الإطار على مدى 524 إطارًا',
@@ -182,7 +181,6 @@ window.NAJA = window.NAJA || {};
       'chart.drown': 'drown',
       'chart.swim': 'swim',
       'chart.best': 'best epoch',
-      'chart.baseline': 'call every box a drowning: 24.3 %',
       'chart.latency': 'latency (ms)',
       'chart.frames': 'frames',
       'chart.budget': '30 fps budget 33.3 ms',
@@ -202,7 +200,6 @@ window.NAJA = window.NAJA || {};
       'chart.drown': 'غرق',
       'chart.swim': 'سباحة',
       'chart.best': 'أفضل دورة',
-      'chart.baseline': 'القول «غرق» لكل مربع: 24.3 %',
       'chart.latency': 'الزمن (مللي ثانية)',
       'chart.frames': 'إطارات',
       'chart.budget': 'ميزانية 30 إطارًا/ث: 33.3 مللي ثانية',

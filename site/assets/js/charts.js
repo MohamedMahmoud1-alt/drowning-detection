@@ -79,7 +79,6 @@
     var trueSwim = c[0][0] + c[1][0] + c[2][0];
     var trueDrown = c[0][1] + c[1][1] + c[2][1];
     var series = [
-      { k: 'drown', m: 'precision', v: 100 * tpDrown / predDrown },
       { k: 'drown', m: 'recall', v: 100 * tpDrown / trueDrown },
       { k: 'swim', m: 'precision', v: 100 * tpSwim / predSwim },
       { k: 'swim', m: 'recall', v: 100 * tpSwim / trueSwim }
@@ -103,15 +102,7 @@
       txt(svg, bx + bwd / 2, T + ih + 15, N.t('chart.' + s.k), 'lbl', 'middle');
       txt(svg, bx + bwd / 2, T + ih + 29, N.t('chart.' + s.m), '', 'middle');
     });
-    // baseline: every box called drown -> precision = true drown / all true boxes
-    var baseline = 100 * trueDrown / (trueSwim + trueDrown + 0);
-    var by = y(baseline);
-    el('line', { x1: L, x2: L + iw, y1: by, y2: by, class: 'ref' }, svg);
     el('line', { x1: L, x2: L + iw, y1: T + ih, y2: T + ih, class: 'axis' }, svg);
-    var key = document.createElement('div');
-    key.className = 'chart-key';
-    key.innerHTML = '<span><i></i>' + N.t('chart.baseline') + '</span>';
-    mount.appendChild(key);
     return svg;
   }
 

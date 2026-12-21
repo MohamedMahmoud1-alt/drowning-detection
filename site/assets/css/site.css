@@ -253,7 +253,7 @@ html[lang="ar"] .frame-foot .k{font-family:var(--font-ar);letter-spacing:0;text-
 
 /* metric strip */
 .metric-strip{
-  display:grid;grid-template-columns:repeat(4,1fr);border-top:1px solid var(--line);
+  display:grid;grid-template-columns:repeat(3,1fr);border-top:1px solid var(--line);
   border-bottom:1px solid var(--line);margin-top:clamp(36px,5vw,60px);
 }
 .metric-strip > div{padding:22px 20px;border-inline-end:1px solid var(--line)}
@@ -618,9 +618,13 @@ html[data-theme="dark"] .img-frame{background:#0d1214}
 }
 @media (max-width:860px){
   .nav-links{display:none}
-  .metric-strip{grid-template-columns:1fr 1fr}
-  .metric-strip > div:nth-child(2){border-inline-end:0}
-  .metric-strip > div:nth-child(1),.metric-strip > div:nth-child(2){border-bottom:1px solid var(--line)}
+  /* a long panel title was squeezed to one word per line by the chips beside it */
+  .panel-head{flex-wrap:wrap}
+  .panel-head h2{flex:1 1 auto;min-width:0}
+  .panel-head .right{flex-wrap:wrap;margin-inline-start:auto}
+  .metric-strip{grid-template-columns:1fr}
+  .metric-strip > div{border-inline-end:0;border-bottom:1px solid var(--line)}
+  .metric-strip > div:last-child{border-bottom:0}
   .app{grid-template-columns:1fr;min-height:0}
   .side{
     position:sticky;top:0;height:auto;z-index:40;flex-direction:row;align-items:center;gap:8px;
@@ -658,6 +662,12 @@ html[data-theme="dark"] .img-frame{background:#0d1214}
   .metric-strip .v{font-size:24px}
   .limit{grid-template-columns:1fr;gap:6px}
   .limit .fig{min-width:0}
+  /* the app bar's controls do not fit one row at 390 px: wrap them instead of scrolling the page sideways */
+  .appbar{flex-wrap:wrap;height:auto;min-height:52px;padding-block:7px;row-gap:6px}
+  .appbar .crumbs{display:none}  /* the nav row above already marks the current screen */
+  .appbar-actions{flex:1 1 auto;flex-wrap:wrap;justify-content:flex-end;row-gap:6px}
+  .appbar .chip{font-size:10.5px}
+  .appbar .chip .chip-dot{width:5px;height:5px}
 }
 
 @media (prefers-reduced-motion:reduce){
