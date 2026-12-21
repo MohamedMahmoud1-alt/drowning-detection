@@ -147,3 +147,83 @@ The 0.957 is not evidence that the ceiling is near 1.0. It is evidence that this
 ### Protocol adopted after this finding
 
 Full cosine schedule with early stopping disabled, and the reported model is the final-epoch model, both fixed in advance. No test evaluation until the configuration is fixed. Numbers from that protocol go in a later dated section of this file, with the epoch, resolution, schedule and early-stopping state recorded next to them.
+
+## 7. Protocol-corrected runs, 2026-12-21
+
+Everything below uses the protocol fixed after section 6, written down before the runs started: full cosine schedule (`cos_lr: true`, `lrf: 0.01`), early stopping disabled (`patience` equal to the epoch count), AdamW at `lr0: 1e-3`, `weight_decay: 5e-4`, mosaic 1.0 with `close_mosaic: 10`, `fliplr: 0.5`, seed 0 with `deterministic: true`, batch 16 across 2x T4, starting from the same public checkpoint (`yolo8s_drowning_detect.pt`). The reported checkpoint is whichever of `best.pt` and `last.pt` has the higher **validation** `drowning` mAP50-95, named before the test pass; both are reported. Test is read once per fixed configuration.
+
+### 7.1 Resolution, chosen on validation only
+
+40 epochs at three input sizes, validation only, identical otherwise:
+
+| imgsz | val `drowning` mAP50-95 `best.pt` | val `drowning` mAP50-95 `last.pt` | wall clock |
+| --- | --- | --- | --- |
+| 512 | 0.6202 | 0.5726 | 2413 s |
+| 640 | 0.6467 | 0.5908 | 2923 s |
+| 960 | 0.6359 | 0.5947 | 4899 s |
+
+640 px wins on both checkpoints and costs 60% of what 960 costs. Resolution fixed at 640 before any test number was taken.
+
+### 7.2 The 120-epoch run on the committed split
+
+`long640_120`: 640 px, 120 epochs, batch 16, `patience 120`, 8548.5 s.
+
+| checkpoint | val `drowning` mAP50 | val mAP50-95 | test `drowning` mAP50 | test mAP50-95 | test P | test R |
+| --- | --- | --- | --- | --- | --- | --- |
+| `best.pt` (declared, higher val mAP50-95) | 1.000 | 0.6389 | 0.7326 | 0.4953 | 1.000 | 0.544 |
+| `last.pt` | 1.000 | 0.5955 | 0.5446 | 0.4044 | 0.998 | 0.543 |
+
+Horizontal-flip TTA on the same declared checkpoint: test `drowning` mAP50 **0.7889**, mAP50-95 0.5222, R 0.544. TTA was on the pre-registered cheap-win list, but the choice between plain and TTA was made after seeing both on test, so 0.7326 is the headline and 0.7889 is a secondary inference variant, not a number to quote on its own.
+
+None of this replaces 0.812. The best protocol-correct number on the committed split is 0.7326, and section 7.3 explains why even that is a ceiling rather than a result.
+
+### 7.3 The committed split leaks across its boundary
+
+`materialize.py` writes each class's buffer zone into `train`. On the committed split that leaves the last training frame and the first test frame adjacent:
+
+| class | last train frame | first test frame | gap |
+| --- | --- | --- | --- |
+| struggling | 65522 | 65523 | 1 frame |
+| drowning | 67812 | 67813 | 1 frame |
+
+Validation sits between training blocks and is adjacent to both. At 30 fps a 1-frame gap is 33 ms: the model has seen the frame immediately before every test frame, in the same shot, with the same camera and swimmer. Every number on the committed split, including 0.812 and 0.7326, is an upper bound on how the model does on footage it has not seen, and validation saturates at mAP50 1.000 for exactly this reason.
+
+A recording-level split is not available on this dataset: the pool footage is four contiguous chunks with two class changes, so a split that keeps whole recordings apart cannot produce three classes on both sides.
+
+### 7.4 A split with a real gap
+
+The split was rebuilt from the same frame inventory with the buffer zones **dropped** rather than assigned. Per class, frames sorted by index: train up to the 70th percentile, validation the 70-85th percentile band trimmed by 60 frames on each side, test every frame more than 150 frames after the validation band ends. Result: 3927 train / 497 val / 493 test images.
+
+| class | train | val | test | last train frame to first test frame |
+| --- | --- | --- | --- | --- |
+| swimming | 7-48599 (1309) | 48660-50344 (177) | 52468-52765 (231) | 3869 |
+| struggling | 63873-65181 (1309) | 65242-65401 (160) | 65613-65743 (131) | 432 frames (14.4 s) |
+| drowning | 65891-67471 (1309) | 67532-67691 (160) | 67903-68082 (131) | 432 frames (14.4 s) |
+
+`gap150_640_40`: same protocol, 640 px, 40 epochs, batch 16, `patience 40`, 2594.8 s. `best.pt` declared on validation `drowning` mAP50-95 (0.6227, against `last.pt` 0.6193).
+
+| split | `drowning` mAP50 | mAP50-95 | P | R |
+| --- | --- | --- | --- | --- |
+| val | 1.000 | 0.6227 | 1.000 | 0.841 |
+| **test** | **0.1168** | **0.0538** | 1.000 | **0.000** |
+
+`last.pt` on the same test: 0.0949 / 0.0462. Other classes on the same test split with `best.pt`: swimming mAP50 0.7458 / mAP50-95 0.6615, struggling 0.9999 / 0.6651.
+
+Swimming and struggling survive the gap; drowning does not. The model has not learned what drowning looks like. It has learned what *this* drowning footage looks like, and validation cannot tell the difference because validation frames sit between training frames.
+
+### 7.5 What this changes
+
+Three numbers now exist for the same task, and they are not interchangeable:
+
+| what | drowning mAP50 | status |
+| --- | --- | --- |
+| published | 0.812 | does not reproduce (section 6); not attached to a checkpoint |
+| best reproducible on the committed split | 0.7326 (`long640_120`, 640 px, 120 epochs, `best.pt`) | upper bound: 1-frame gap between the last training frame and the first test frame |
+| on a split with a 432-frame gap | **0.1168** (`gap150_640_40`, `best.pt`), recall 0.000 | the honest held-out figure |
+
+The report and the deck should carry the third row, with the other two explained as the history of
+how it was found. Validation cannot rank drowning models on this dataset at all: `drowning` mAP50 is
+1.000 on every checkpoint of every run, because validation frames sit between training frames.
+
+A separate write-up with the frame boundaries, split counts, protocol and the four metrics is at
+`docs/uddd-gap150-2026-12-21.md`.
