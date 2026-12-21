@@ -382,16 +382,18 @@ CHANNEL=telegram
 LIFEGUARD_CHAT_ID=<the lifeguard's chat id>
 SUPERVISOR_CHAT_ID=<the supervisor's chat id>
 SUPERVISOR_EMAIL=<the supervisor's address>
-ESCALATION_WINDOW_SEC=8
+ESCALATION_WINDOW_SEC=15
 ACK_SIGNING_SECRET=<32+ random bytes, shared with the emitter>
 DROWNING_SHEET_ID=<spreadsheet id>
 ```
 
 ### 6. The webhook
 
-Set the bot's webhook to the workflow's Telegram Trigger URL (activate the
-workflow, then copy the URL from the trigger node), or run the trigger in
-polling mode. Only one of those, and only one process may poll.
+There is nothing to register with Telegram. The button taps are collected by
+`deploy/telegram-poll.mjs`, which asks Telegram for them (outbound only) and posts
+each one to the workflow's `Telegram: ACK callback` webhook on localhost. That is
+why this works on a laptop with no public address: see
+[`deploy/README.md`](deploy/README.md#why-there-is-no-public-url).
 
 The incident webhook URL is the production URL of `Webhook: incident in`; put it
 in `N8N_WEBHOOK_URL` for the pipeline.
@@ -458,11 +460,13 @@ drift apart unnoticed.
 
 Three things make the button fail without failing loudly, and they look
 identical from the outside: a workflow that is imported but not **active** has no
-registered webhook; **Telegram cannot call `localhost`**, so a laptop needs a
-tunnel and a matching `WEBHOOK_URL`; and two processes polling one bot token
-steal each other's callbacks. The alert still arrives in all three cases, so the
-failure is invisible until someone presses the button. `deploy/README.md` starts
-with the tunnel for this reason.
+registered webhook, so the tap 404s; the **poller is not running**, so the tap
+never leaves Telegram; and two processes polling one bot token steal each other's
+updates and Telegram answers `409`. The alert still arrives in all three cases,
+so the failure is invisible until someone presses the button. That is why the
+poller runs as a container with `restart: unless-stopped`, and why
+`docker compose logs -f poller` is the first thing to open when a tap does
+nothing.
 
 **WhatsApp via WAHA (adapter).** WAHA cannot send a button, so the ACK is a
 signed link served by `ack_service/`. The token is `v1.<claims>.<hmac>` with a
@@ -553,7 +557,7 @@ first.
 
 | Needs | What to check |
 | --- | --- |
-| **An n8n instance** | Run `deploy/up.sh`, which imports the JSON over the REST API. The parameters were checked against `n8n-nodes-base` 3.6.6, but never against a running n8n: `deploy/README.md` lists the nodes to glance at, starting with the ACK button. **A laptop also needs a public URL** (a tunnel), or the button cannot be pressed at all. |
+| **An n8n instance** | Run `deploy/up.sh`, which imports the JSON over the REST API. The parameters were checked against `n8n-nodes-base` 3.6.6, but never against a running n8n: `deploy/README.md` lists the nodes to glance at, starting with the ACK button. The ACK button needs the `poller` container running: it collects the taps, so no public URL is involved. |
 | **A Telegram bot + two chat ids** | `Telegram: send alert` renders the photo and the button; a tap reaches `Telegram: ACK callback`. Check that `answerCallbackQuery` clears the spinner and that the button disappears or is answered within a second. |
 | **A Google project** | The sheet must exist with the header row, and the OAuth account must have write access. Check `Sheets: append OPEN` writes one row and `Sheets: close row` updates that same row, not a second one. |
 | **A Postgres database** | Run the two `CREATE TABLE` statements, then a synthetic incident, then confirm `dd_incident_events` has one row and `dd_incidents` one row. |

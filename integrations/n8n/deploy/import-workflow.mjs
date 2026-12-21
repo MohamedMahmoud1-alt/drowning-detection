@@ -228,14 +228,17 @@ async function main() {
   }
 
   // --- what was created, and what still needs a credential -------------------
-  const webhookNode = workflow.nodes.find((n) => n.type === 'n8n-nodes-base.webhook');
-  const triggerNode = workflow.nodes.find((n) => n.type === 'n8n-nodes-base.telegramTrigger');
+  const webhookNode = workflow.nodes.find((n) => n.name === 'Webhook: incident in');
+  const ackNode = workflow.nodes.find((n) => n.name === 'Telegram: ACK callback');
   const path = webhookNode?.parameters?.path || 'drowning/incident';
   log('\nendpoints');
   log(`  incident webhook   ${N8N_URL}/webhook/${path}`);
-  if (triggerNode?.webhookId) {
-    log(`  telegram trigger   ${N8N_URL}/webhook/${triggerNode.webhookId}`);
-    log('                     n8n registers this with Telegram when the workflow is active');
+  if (ackNode?.type === 'n8n-nodes-base.webhook') {
+    log(`  ack webhook        ${N8N_URL}/webhook/${ackNode.parameters.path}`);
+    log('                     local only: deploy/telegram-poll.mjs posts each button tap here');
+  } else if (ackNode?.type === 'n8n-nodes-base.telegramTrigger') {
+    log(`  telegram trigger   ${N8N_URL}/webhook/${ackNode.webhookId}`);
+    log('                     n8n registers this with Telegram; it needs a public URL');
   }
   log(`  editor             ${N8N_URL}/workflow/${id}`);
 

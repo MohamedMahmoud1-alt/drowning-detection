@@ -32,8 +32,11 @@ services:
   n8n:
     image: docker.n8n.io/n8nio/n8n:latest
     restart: unless-stopped
+    # Bound to loopback on purpose. This runs on a laptop, and publishing 5678 on
+    # every interface would let anyone on the same Wi-Fi post incidents or forge
+    # an ACK. The pipeline and the poller both reach it on localhost.
     ports:
-      - "${N8N_PORT:-5678}:5678"
+      - "127.0.0.1:${N8N_PORT:-5678}:5678"
     env_file:
       - .env
     environment:
@@ -50,8 +53,9 @@ services:
       # The workflow reads settings with $env. n8n allows that by default; set it
       # explicitly so a future default cannot silently break every expression.
       N8N_BLOCK_ENV_ACCESS_IN_NODE: "false"
-      # Telegram must be able to reach this host to deliver a button tap.
-      # localhost will not work: see the tunnel step in README.md.
+      # Only used to build links inside n8n and the OAuth redirect. Nothing on
+      # the internet calls this machine: button taps arrive through the poller
+      # service below. See README.md, "Why there is no public URL".
       WEBHOOK_URL: ${WEBHOOK_URL:-http://localhost:5678/}
       N8N_HOST: ${N8N_HOST:-localhost}
       N8N_PORT: 5678
@@ -65,6 +69,26 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+
+  # Telegram cannot call a laptop, so nothing is pushed to this machine: this
+  # asks Telegram for the button taps instead (outbound only) and posts each one
+  # to the workflow's ACK webhook over the compose network. It is the local
+  # replacement for the Telegram Trigger node.
+  #
+  # One poller per bot token. Two of them steal each other's updates.
+  poller:
+    image: node:22-alpine
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      N8N_URL: http://n8n:5678
+    volumes:
+      - ./telegram-poll.mjs:/app/telegram-poll.mjs:ro
+    command: ["node", "/app/telegram-poll.mjs"]
+    depends_on:
+      n8n:
+        condition: service_started
 
 volumes:
   pgdata:

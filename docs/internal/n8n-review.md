@@ -233,3 +233,30 @@ One environment fix came with R1: the deploy-kit test parses `docker-compose.yml
 with PyYAML, which is not in `requirements.txt`, so it errored instead of skipping
 on a machine that installed only what the repo declares. It now skips with a
 message when PyYAML is absent.
+
+## Follow-up: it runs locally, so the ACK stopped needing a public URL
+
+The deployment decision is local: one Windows machine, no server, no public
+address, operated by someone who did not build it. That invalidated one
+assumption in this document, the one in step 5.
+
+The ACK used to arrive as a Telegram Trigger, which means Telegram had to POST
+the tap to us, which means a public HTTPS URL and therefore a tunnel on a laptop.
+A tunnel URL changes on every restart, and the operator would have to edit
+`.env`, restart n8n and re-activate the workflow each time. Instead, nothing is
+pushed to the machine: `deploy/telegram-poll.mjs` asks Telegram for the taps
+(`getUpdates`, outbound only) and posts each one to a plain webhook at
+`telegram/ack`. `Verify callback` accepts the update either at the top level (a
+trigger) or under `body` (a webhook), so the same workflow runs either way.
+
+What that costs, stated plainly: one more container to keep running, the raw bot
+token in `deploy/.env` for the poller, and a hard rule that only one process
+polls a bot token. What it buys: no inbound connection, no URL to keep in sync,
+and an ACK that still works after a reboot or a change of network. The poller
+confirms an update to Telegram only after n8n accepted it, so a tap is never
+lost to a restart; it stays queued at Telegram instead.
+
+`deploy/README.md` is written for the person operating this, not for whoever
+built it, and it states what changes without a public host: the editor on
+loopback only, the signed ACK link off (it needs a public address, so the button
+is the ACK), and the machine has to stay awake while the pool is watched.

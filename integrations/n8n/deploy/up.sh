@@ -39,7 +39,7 @@ env_value() { grep -E "^$1=" .env 2>/dev/null | head -1 | cut -d= -f2- | sed 's/
 # ------------------------------------------------------------------ .env first
 if [ ! -f .env ]; then
   cp env.template .env
-  say "Wrote deploy/.env from the template. Fill in these five, then run this again:"
+  say "Wrote deploy/.env from the template. Fill in these six, then run this again:"
   cat <<'EOF'
 
   LIFEGUARD_CHAT_ID     the lifeguard's Telegram chat id
@@ -47,6 +47,7 @@ if [ ! -f .env ]; then
   SUPERVISOR_EMAIL      where the escalation and the closing report go
   ACK_SIGNING_SECRET    python -c "import secrets; print(secrets.token_urlsafe(32))"
   N8N_ENCRYPTION_KEY    openssl rand -hex 32
+  TELEGRAM_BOT_TOKEN    the bot the alerts come from (the poller needs it too)
 
   Leave ESCALATION_WINDOW_SEC at 15 unless you have read the latency table in
   ../README.md. Leave N8N_API_KEY empty to log in with N8N_EMAIL / N8N_PASSWORD
@@ -59,7 +60,7 @@ fi
 # Starting with an empty chat id produces a workflow whose first alert fails for
 # a reason that looks unrelated, so stop here instead.
 MISSING=()
-for key in LIFEGUARD_CHAT_ID SUPERVISOR_CHAT_ID SUPERVISOR_EMAIL ACK_SIGNING_SECRET N8N_ENCRYPTION_KEY; do
+for key in LIFEGUARD_CHAT_ID SUPERVISOR_CHAT_ID SUPERVISOR_EMAIL ACK_SIGNING_SECRET N8N_ENCRYPTION_KEY TELEGRAM_BOT_TOKEN; do
   [ -z "$(env_value "$key")" ] && MISSING+=("$key")
 done
 if [ ${#MISSING[@]} -gt 0 ]; then
@@ -185,13 +186,11 @@ cat <<EOF
   2. Attach the four credentials the import listed (each node's note names its
      own). Google Sheets and Gmail also need an OAuth client whose redirect URL
      is  \${WEBHOOK_URL}rest/oauth2-credential/callback
-  3. Make the ACK button reachable. Telegram has to call this machine, and it
-     cannot call localhost. Either run a tunnel:
+  3. Check that the ACK button can be pressed: the poller collects the taps, so
+     it has to be running. On the docker path it started with the stack:
 
-       cloudflared tunnel --url http://localhost:${PORT}
-
-     and put the https URL in WEBHOOK_URL in .env, then \`docker compose up -d\`
-     again (or restart n8n), or deploy on a host with a real hostname.
+       docker compose ps            # poller must say Up
+       docker compose logs -f poller   # shows each tap as it is forwarded
   4. Fire a synthetic incident:
 
        node smoke-test.mjs

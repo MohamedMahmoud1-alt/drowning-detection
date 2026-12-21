@@ -1344,7 +1344,7 @@
     },
     {
       "parameters": {
-        "content": "STEP 5 - the acknowledgement\n\nThe inline button carries ack:<incident>:<signature>. The trigger only\nreceives taps on this bot's own messages, and 'Verify callback' re-checks the\nsignature and that the tap came from the lifeguard chat. The response time is\nwritten by one UPDATE ... WHERE acked_at IS NULL, so a second tap cannot\noverwrite it.",
+        "content": "STEP 5 - the acknowledgement\n\nThe inline button carries ack:<incident>:<signature>. The entry node is a plain\nwebhook (telegram/ack) that deploy/telegram-poll.mjs posts to, because Telegram\ncannot reach a laptop and a tunnel URL changes on every restart. 'Verify\ncallback' re-checks the signature and that the tap came from the lifeguard\nchat. The response time is written by one UPDATE ... WHERE acked_at IS NULL, so\na second tap cannot overwrite it.",
         "height": 250,
         "width": 480,
         "color": 5
@@ -1360,27 +1360,27 @@
     },
     {
       "parameters": {
-        "updates": [
-          "callback_query"
-        ],
-        "additionalFields": {}
+        "httpMethod": "POST",
+        "path": "telegram/ack",
+        "responseMode": "onReceived",
+        "options": {}
       },
       "id": "c537870d-f4e7-5132-8f24-2ea957ec193b",
       "name": "Telegram: ACK callback",
-      "type": "n8n-nodes-base.telegramTrigger",
-      "typeVersion": 1.1,
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
       "position": [
         2880,
         880
       ],
-      "notes": "credential: Telegram (drowning-bot). Point the bot webhook at this workflow, or use polling.",
+      "notes": "Local entry point for a button tap. deploy/telegram-poll.mjs polls Telegram and POSTs the update here, because Telegram cannot call a laptop. Needs no n8n credential and listens on 127.0.0.1 only. On a public host, swap this back to a Telegram Trigger node.",
       "notesInFlow": false,
       "webhookId": "d4e5f607-1a2b-4c3d-8e9f-0a1b2c3d4e5f"
     },
     {
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "// Step 5, first half: the button tap. Everything that names an incident comes\n// from the signed callback_data, and the chat that tapped has to be the chat the\n// alert went to. A forged or replayed payload stops here.\nconst crypto = require('crypto');\nconst update = $input.first().json;\nconst cb = update.callback_query || {};\nconst data = cb.data || '';\nconst chatId = String((cb.message && cb.message.chat && cb.message.chat.id) ?? '');\nconst lifeguardChat = String($env.LIFEGUARD_CHAT_ID || '');\n\nconst reject = (reason) => [{ json: { valid: false, reason, callback_query_id: cb.id || null } }];\n\nif (!data.startsWith('ack:')) return reject('not an acknowledgement button');\nconst parts = data.split(':');\nif (parts.length !== 3) return reject('callback data is malformed');\nconst incidentId = parts[1];\nconst secret = $env.ACK_SIGNING_SECRET || '';\nconst expected = crypto.createHmac('sha256', secret).update(incidentId).digest('hex').slice(0, 16);\nconst provided = Buffer.from(parts[2], 'utf8');\nconst want = Buffer.from(expected, 'utf8');\nif (provided.length !== want.length || !crypto.timingSafeEqual(provided, want)) {\n  return reject('callback signature does not match');\n}\nif (lifeguardChat && chatId !== lifeguardChat) {\n  return reject('tap came from chat ' + chatId + ', the alert went to ' + lifeguardChat);\n}\n\nreturn [{\n  json: {\n    valid: true,\n    incident_id: incidentId,\n    callback_query_id: cb.id || null,\n    chat_id: chatId,\n    from_id: String((cb.from && cb.from.id) ?? ''),\n  },\n}];"
+        "jsCode": "// Step 5, first half: the button tap. Everything that names an incident comes\n// from the signed callback_data, and the chat that tapped has to be the chat the\n// alert went to. A forged or replayed payload stops here.\nconst crypto = require('crypto');\nconst raw = $input.first().json || {};\n// A Telegram Trigger node hands the update over at the top level; the local\n// poller posts it to a webhook node, which wraps it in body. Accept both, so\n// the same workflow runs with or without a public URL.\nconst update = (raw.body && (raw.body.callback_query || raw.body.update_id)) ? raw.body : raw;\nconst cb = update.callback_query || {};\nconst data = cb.data || '';\nconst chatId = String((cb.message && cb.message.chat && cb.message.chat.id) ?? '');\nconst lifeguardChat = String($env.LIFEGUARD_CHAT_ID || '');\n\nconst reject = (reason) => [{ json: { valid: false, reason, callback_query_id: cb.id || null } }];\n\nif (!data.startsWith('ack:')) return reject('not an acknowledgement button');\nconst parts = data.split(':');\nif (parts.length !== 3) return reject('callback data is malformed');\nconst incidentId = parts[1];\nconst secret = $env.ACK_SIGNING_SECRET || '';\nconst expected = crypto.createHmac('sha256', secret).update(incidentId).digest('hex').slice(0, 16);\nconst provided = Buffer.from(parts[2], 'utf8');\nconst want = Buffer.from(expected, 'utf8');\nif (provided.length !== want.length || !crypto.timingSafeEqual(provided, want)) {\n  return reject('callback signature does not match');\n}\nif (lifeguardChat && chatId !== lifeguardChat) {\n  return reject('tap came from chat ' + chatId + ', the alert went to ' + lifeguardChat);\n}\n\nreturn [{\n  json: {\n    valid: true,\n    incident_id: incidentId,\n    callback_query_id: cb.id || null,\n    chat_id: chatId,\n    from_id: String((cb.from && cb.from.id) ?? ''),\n  },\n}];"
       },
       "id": "5b50de44-4e89-5c18-8fd2-dbf8fd42ff78",
       "name": "Verify callback",
