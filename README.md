@@ -54,7 +54,12 @@ All figures below are measured from artifacts produced by the project itself, on
 **Scope of these results.**
 
 - **The detector is an early baseline.** Ten epochs at 320 px is enough to prove the pipeline works end to end; it is not enough to trust the detector on a new pool. `docs/EVALUATION.md` breaks down where it fails and what that costs downstream.
-- **The numbers are validation numbers on the project's own split.** No held-out test split is used here, so they are a baseline rather than a claim of field accuracy.
+- **The numbers above are validation numbers on the project's own split**, so they are a baseline rather
+  than a claim of field accuracy. The project does contain one held-out evaluation: a rebuilt UDDD split
+  whose test frames start 432 frames (14.4 s) after training ends scores **drowning mAP@50 0.117 with
+  recall 0.000**, against 0.733 on the split it was trained beside. That is the number to quote for
+  unseen footage, and [`docs/uddd-gap150-2026-12-21.md`](docs/uddd-gap150-2026-12-21.md) has the
+  protocol, the frame boundaries and the frame-by-frame check behind it.
 - **The alarm path is outside what this clip exercised.** Nobody stayed under long enough to reach a warning threshold, so the escalation timers are untested outside the clips they were designed against, and alarm precision and recall have not been measured. `docs/IMPROVEMENTS.md` sets out what measuring them takes.
 
 ---
@@ -111,6 +116,7 @@ them says what it measured and what it did not.
 | --- | --- |
 | How does it work, and what are the thresholds? | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) |
 | How good is the detector, and where does it fail? | [`docs/EVALUATION.md`](docs/EVALUATION.md) |
+| How well does it do on footage it has not seen? | [`docs/uddd-gap150-2026-12-21.md`](docs/uddd-gap150-2026-12-21.md) |
 | Where do the data and the weights come from? | [`docs/DATA.md`](docs/DATA.md) |
 | What did the derived-event work find? | [`docs/EVENT_ANNOTATION.md`](docs/EVENT_ANNOTATION.md) |
 | What did the external-dataset experiments show? | [`docs/EXPERIMENTS.md`](docs/EXPERIMENTS.md), and the reports in [`experiments/external-datasets-2026-12/`](experiments/external-datasets-2026-12/README.md) |

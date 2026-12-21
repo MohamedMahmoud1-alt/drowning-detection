@@ -16,6 +16,14 @@ How good is this project, measured rather than asserted. Every number below is t
 
 **Not measured:** alarm-level precision and recall, false-alarm rate per hour, behaviour of the system on a pool it was not tuned on, accuracy under night lighting or occlusion-heavy scenes, and anything at all about Stage 4 (no fine-tuned behaviour checkpoint exists).
 
+**The one held-out measurement in the project, and what it covers.** A rebuilt UDDD split, whose test
+frames begin 432 frames (14.4 s) after the last training frame, scores `drowning` mAP@50 **0.1168** with
+recall **0.000**, against 0.7326 on the split it was trained beside
+([`docs/uddd-gap150-2026-12-21.md`](uddd-gap150-2026-12-21.md)). It is the number to quote when the
+question is generalisation. It measures a UDDD-trained detector, not `weights/best.pt`, and it scores
+boxes rather than alarms, so it does not fill the gap above; it is a temporal holdout inside the same
+UDDD recordings, not a second pool.
+
 ## Detector
 
 Trained on the project's labelled pool data (91 clips, 48,070 frames, 99,602 boxes; `swim` 75,096 · `drown` 24,506). Ten epochs, 320 px, batch 16, AdamW at lr 1.667e-3, 3 warmup epochs, AMP, from `yolo26n.pt`. Total training time 54 minutes on a T4.
