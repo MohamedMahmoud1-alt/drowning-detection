@@ -6,6 +6,8 @@ Written in December 2026 against the repository at `d9ce980`. Every number below
 
 Companion documents, each with a narrower job: `docs/EVALUATION.md` and `docs/EXPERIMENTS.md` (the project's own measurements), `experiments/external-datasets-2026-12/` (the external-dataset work), and `docs/internal/` (the reviews kept for the record). This page says which of those numbers can be trusted, and for what.
 
+> **Evaluation update (21 December 2026):** The `drowning` mAP@50 of 0.812 below is a historical result from the original December UDDD split, where the first drowning test frame came one frame after the last training frame. It is not an estimate of generalization. The [time-separated UDDD rebuild](uddd-gap150-2026-12-21.md) measured **0.117 drowning mAP@50** (0.1168 before rounding), with **recall 0.000** at the reported operating point. This is a temporal holdout within the same UDDD recordings, not validation at an independent pool or an event-level alarm test.
+
 ## 1. What the project is and what it does today
 
 It is a computer-vision pipeline that watches pool footage and keeps a per-swimmer account of what is happening: who is in the water, whether one of them has gone under, for how long, and whether the detector's opinion of them is getting worse. It is a graduation project, and a research prototype. It is not a safety product and nothing in it has been validated as one.
@@ -39,7 +41,7 @@ Source: `results/training_results.csv`, `results/model_summary.json`, `results/r
 | Tracking stability | 76 raw ByteTrack IDs → 37 canonical swimmers, 8 noise tracks rejected | The same 524-frame clip | One clip | A 1:1 ratio; the 2:1 gap is the whole justification for the canonical-ID layer |
 | Events on the benchmark clip | 54 events: 11 `SUBMERSION_START`, 29 `BOUNDARY_EXIT`, 14 `SURFACED_RECOVERY`, **0 warnings, 0 critical alarms** | The same clip | One clip, the only one reported | The alarm path. It was never exercised |
 | Closest approach to an alarm | Longest submersion 4.2 s against a 5.0 s threshold; highest `drown_ema` 0.314 against 0.35; 89 of 6,563 swimmer-frames said `drown` (1.4 %); 9 of 37 swimmers ever got a `drown` detection | The same clip | One clip | The margin. The system ran roughly 0.8 s and 0.04 of probability away from its first warning |
-| Alarm-level precision and recall | **Not measured** | No labelled event ground truth, no held-out footage | Not applicable | Anything. This is the largest hole in the project |
+| Alarm-level precision and recall | **Not measured** | No independently labelled test footage for scoring alarms | Not applicable | Anything. This is the largest hole in the project |
 
 ### 2.2 The experiment arms, on the project's own data
 
@@ -135,7 +137,7 @@ states the boundary, the evidence for it, and what would move it.
 
 ### Boundaries on the main claims
 
-**H1. Alarm precision and recall: not measured.** Nothing in this project establishes event-level performance. There is no labelled event ground truth and no held-out footage. Every number in section 2 is either a detection metric, a clip classification or a runtime measurement. *Status:* nothing yet; the work is specified in `docs/IMPROVEMENTS.md` item 2. *What would move it:* the annotation itself, because it needs a person and the source clips.
+**H1. Alarm precision and recall: not measured.** Nothing in this project establishes event-level performance. There is no independently labelled test footage for scoring alarms; the UDDD temporal holdout scores boxes, not alarms. Every number in section 2 is either a detection metric, a clip classification or a runtime measurement. *Status:* nothing yet; the work is specified in `docs/IMPROVEMENTS.md` item 2. *What would move it:* the annotation itself, because it needs a person and the source clips.
 
 **H2. Notebook and pipeline: one implementation.** 271 of the 349 substantial lines of `src/submersion_detector.py` and 130 of 248 in `src/realtime_pipeline.py` had appeared verbatim inside string literals in `notebooks/computer-vision.ipynb`, and all three Stage-4 behaviour functions were missing from that copy. *Status:* closed. The literals are gone. The notebook locates the repository, imports `src/` and asserts that the modules it loaded are the repository's, so there is one implementation again; it has not been re-executed end to end, which still needs a GPU and the dataset.
 
