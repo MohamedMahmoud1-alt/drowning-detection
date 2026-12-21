@@ -656,33 +656,63 @@
   var detOrig = new Map();
   $$('[data-det-head]').forEach(function (el) { detOrig.set(el, { key: el.getAttribute('data-ar-key'), text: el.textContent }); });
   $$('[data-det-note]').forEach(function (el) { detOrig.set(el, { key: el.getAttribute('data-ar-key'), text: el.textContent }); });
+  /* Copy that names the model. Each checkpoint has its own honesty line, its
+     own gap line and its own wording for the clip and camera notes, so a
+     switched selector never leaves the other model's name on screen. */
+  var MODEL_KEYS = {
+    project: {
+      note: { clip: 'app.clip.note', camera: 'app.cam.note' },
+      honest: 'app.det.honest',
+      gap: 'app.det.gap',
+      provenance: 'app.det.model.provenance.project'
+    },
+    uddd: {
+      note: { clip: 'app.clip.note.uddd', camera: 'app.cam.note.uddd' },
+      honest: 'app.det.uddd.honest',
+      gap: 'app.det.uddd.gap',
+      provenance: 'app.det.model.provenance.uddd'
+    }
+  };
+  function modelKeys() {
+    return MODEL_KEYS[(N.DET && N.DET.model) || 'project'] || MODEL_KEYS.project;
+  }
+  function setCopy(el, key) {
+    el.setAttribute('data-ar-key', key);
+    el.textContent = T(key);
+  }
   function setDetCopy(kind, on) {
     /* the clip's own "not analysed" flag is true only while the detector is off */
     if (kind === 'clip' && clipTag) clipTag.hidden = on || !clip.url;
-    ['head', 'note'].forEach(function (what) {
-      var el = $('[data-det-' + what + '="' + kind + '"]');
-      if (!el) return;
-      var o = detOrig.get(el);
-      if (!o) return;
-      var key = on ? o.key + '.on' : o.key;
-      el.setAttribute('data-ar-key', key);
-      el.textContent = on ? T(key) : o.text;
-    });
+    var head = $('[data-det-head="' + kind + '"]');
+    if (head) {
+      var o = detOrig.get(head);
+      if (o) setCopy(head, on ? o.key + '.on' : o.key);
+    }
+    var note = $('[data-det-note="' + kind + '"]');
+    if (note) setCopy(note, modelKeys().note[kind] + (on ? '.on' : ''));
   }
   /* The honesty copy names the backend that is actually running: the recorded
      run was PyTorch on a T4, this is the same weights through WebGPU or WASM. */
   function setBackendCopy(kind, backend) {
     var gpu = backend === 'webgpu';
-    ['honest', 'gap'].forEach(function (what) {
-      var el = $('[data-det-' + what + '="' + kind + '"]');
+    var k = modelKeys();
+    [['honest', k.honest], ['gap', k.gap]].forEach(function (pair) {
+      var el = $('[data-det-' + pair[0] + '="' + kind + '"]');
       if (!el) return;
-      var base = el.getAttribute('data-ar-key-base') || el.getAttribute('data-ar-key');
-      if (!base) return;
-      if (!el.getAttribute('data-ar-key-base')) el.setAttribute('data-ar-key-base', base);
-      var key = gpu ? base + '.gpu' : base;
-      el.setAttribute('data-ar-key', key);
-      el.textContent = T(key);
+      setCopy(el, gpu ? pair[1] + '.gpu' : pair[1]);
     });
+  }
+  /* One pass over every model-dependent line: run it after a model switch and
+     after a language switch, since the language layer restores its own
+     originals for English and would otherwise leave the old wording. */
+  function modelCopy() {
+    ['clip', 'camera'].forEach(function (kind) {
+      var st = detLast[kind] || {};
+      setDetCopy(kind, !!st.on);
+      if (st.backend) setBackendCopy(kind, st.backend);
+    });
+    var k = modelKeys();
+    $$('[data-model-note]').forEach(function (el) { setCopy(el, k.provenance); });
   }
   var LOAD_HINT_MS = 45000;
   var detLoadHint = { clip: 0, camera: 0 };
@@ -695,10 +725,10 @@
     };
   }
   function detStatus(kind, key, isError) {
-    if (detLoadHint[kind] && key && key !== 'app.det.st.loading' && key !== 'app.det.st.loading2') {
+    if (detLoadHint[kind] && key && !/^app\.det\.st\.loading/.test(key)) {
       clearTimeout(detLoadHint[kind]); detLoadHint[kind] = 0;
     }
-    detLast[kind] = { key: key || '', err: !!isError, on: !!(detLast[kind] && detLast[kind].on) };
+    detLast[kind] = Object.assign({}, detLast[kind], { key: key || '', err: !!isError });
     var el = $('[data-det-status="' + kind + '"]');
     if (!el) return;
     el.textContent = key ? T(key) : '';
@@ -721,12 +751,13 @@
     if (kind === 'clip' && !clip.url) { detOff(kind); detStatus(kind, 'app.det.st.noclip', true); return; }
     if (kind === 'camera' && !cam.stream) { detOff(kind); detStatus(kind, 'app.det.st.nocam', true); return; }
     if (!e.video || !e.canvas) return;
-    detStatus(kind, 'app.det.st.loading', false);
+    var loadKey = N.DET.model === 'uddd' ? 'app.det.st.loading.uddd' : 'app.det.st.loading';
+    detStatus(kind, loadKey, false);
     /* a slow connection should not look like a hang: say it is still going */
     clearTimeout(detLoadHint[kind]);
     detLoadHint[kind] = setTimeout(function () {
-      if (detLast[kind] && detLast[kind].key === 'app.det.st.loading') {
-        detStatus(kind, 'app.det.st.loading2', false);
+      if (detLast[kind] && detLast[kind].key === loadKey) {
+        detStatus(kind, loadKey === 'app.det.st.loading' ? 'app.det.st.loading2' : 'app.det.st.loading2.uddd', false);
       }
     }, LOAD_HINT_MS);
     detLast[kind].on = true;
@@ -744,7 +775,7 @@
           e.chip.hidden = false;
           e.chip.textContent = (d.backend ? d.backend + ' \u00b7 ' : '') + d.fps.toFixed(1) + ' fps \u00b7 ' + d.ms.toFixed(0) + ' ms \u00b7 ' + d.dets + ' ' + T('app.det.boxes');
         }
-        if (detLast[kind].key === 'app.det.st.loading') detStatus(kind, '', false);
+        if (/^app\.det\.st\.loading/.test(detLast[kind].key)) detStatus(kind, '', false);
       },
       onStatus: function (key) { detStatus(kind, key, false); },
       onError: function (code) {
@@ -756,12 +787,20 @@
       var code = N.DET.error;
       if (e.canvas) e.canvas.hidden = true;
       detLast[kind].on = false;
+      var t = $('[data-det-toggle="' + kind + '"]');
+      if (t) t.checked = false;
+      /* the second checkpoint is optional: if it will not load, the console
+         goes back to the shipped detector instead of leaving a dead one */
+      if (N.DET && N.DET.model !== 'project' && code !== 'nowasm' && code !== 'nogpu') {
+        modelApply('project', false);
+        setDetCopy(kind, false);
+        detStatus(kind, 'app.det.st.modelfail', true);
+        return;
+      }
       setDetCopy(kind, false);
       detStatus(kind, code === 'nowasm' ? 'app.det.st.nowasm'
         : code === 'nogpu' ? 'app.det.st.nogpu'
         : 'app.det.st.err', true);
-      var t = $('[data-det-toggle="' + kind + '"]');
-      if (t) t.checked = false;
     });
   }
   detToggles.forEach(function (t) {
@@ -800,14 +839,49 @@
     b.addEventListener('click', function () { beApply(b.getAttribute('data-be'), true); });
   });
 
+  /* ---------------- which checkpoint runs: project | uddd ---------------- */
+  var MODEL_KEY = 'naja-det-model';
+  function modelButtons() { return $$('[data-model]'); }
+  function modelRender() {
+    var id = (N.DET && N.DET.model) || 'project';
+    modelButtons().forEach(function (b) {
+      var on = b.getAttribute('data-model') === id;
+      b.checked = on;
+      var card = b.parentNode;
+      if (card && card.classList) card.classList.toggle('is-on', on);
+    });
+  }
+  function modelApply(id, persist) {
+    if (!N.DET) return;
+    var changed = N.DET.setModel(id);
+    modelRender();
+    if (persist) { try { localStorage.setItem(MODEL_KEY, id); } catch (e) {} }
+    if (!changed) return;
+    modelCopy();
+    /* restart whatever is running so the new checkpoint takes effect; detOff
+       drops the boxes and the track ids the other model left behind */
+    ['clip', 'camera'].forEach(function (kind) {
+      var t = $('[data-det-toggle="' + kind + '"]');
+      if (t && t.checked) { detOff(kind); t.checked = true; detOn(kind); }
+    });
+  }
+  modelButtons().forEach(function (b) {
+    b.addEventListener('change', function () { modelApply(b.getAttribute('data-model'), true); });
+  });
+
   /* ---------------- boot ---------------- */
   function init() {
     if (N.DET) {
-      var storedBe = '';
-      try { storedBe = localStorage.getItem(BE_KEY) || ''; } catch (e) {}
+      var storedBe = '', storedModel = '';
+      try {
+        storedBe = localStorage.getItem(BE_KEY) || '';
+        storedModel = localStorage.getItem(MODEL_KEY) || '';
+      } catch (e) {}
       if (storedBe === 'cpu' || storedBe === 'gpu' || storedBe === 'auto') N.DET.pref = storedBe;
+      if (storedModel === 'project' || storedModel === 'uddd') N.DET.setModel(storedModel);
     }
     beRender();
+    modelRender();
     /* GPU pinned on a browser without WebGPU: say it before the visitor tries */
     if (N.DET && N.DET.pref === 'gpu' && !(navigator.gpu && navigator.gpu.requestAdapter)) {
       detStatus('clip', 'app.det.st.nogpu', true);
@@ -837,6 +911,12 @@
 
   APP.onLang = function () {
     if (!ready) return;
+    modelCopy();
+    /* a status line written before the switch is still in the old language */
+    ['clip', 'camera'].forEach(function (kind) {
+      var st = detLast[kind];
+      if (st && st.key) detStatus(kind, st.key, st.err);
+    });
     // re-render everything that is built in JS
     lastStreamCount = -1;
     state.shown = -1;

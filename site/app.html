@@ -202,6 +202,26 @@
               <h2 data-ar-key="app.clip.h">Your clip</h2>
               <div class="right"><span class="chip chip-warn" data-det-head="clip" data-ar-key="app.clip.chip">Your video · no model running</span></div>
             </div>
+            <fieldset class="det-model" data-model-group="clip">
+              <legend class="det-model-legend" data-ar-key="app.det.model.legend">Model</legend>
+              <div class="det-model-opts">
+                <label class="det-model-opt is-on">
+                  <input type="radio" name="det-model-clip" value="project" data-model="project" checked />
+                  <span class="det-model-body">
+                    <span class="det-model-name" data-ar-key="app.det.model.project">Project detector</span>
+                    <span class="det-model-desc" data-ar-key="app.det.model.project.desc">YOLO26n, trained on this project’s pool footage. Two classes: swimming, drowning.</span>
+                  </span>
+                </label>
+                <label class="det-model-opt">
+                  <input type="radio" name="det-model-clip" value="uddd" data-model="uddd" />
+                  <span class="det-model-body">
+                    <span class="det-model-name" data-ar-key="app.det.model.uddd">UDDD demo model</span>
+                    <span class="det-model-desc" data-ar-key="app.det.model.uddd.desc">YOLOv8s, trained on UDDD’s own pool recordings. Three classes: swimming, struggling, drowning.</span>
+                  </span>
+                </label>
+              </div>
+              <p class="det-model-note" data-model-note="clip" data-ar-key="app.det.model.provenance.project">The project detector is the checkpoint behind the recorded benchmark run on this pool. Source: docs/EVALUATION.md.</p>
+            </fieldset>
             <div class="detbar-wrap">
             <div class="detbar">
               <label class="switch">
@@ -264,6 +284,26 @@
               <h2 data-ar-key="app.cam.h">Device camera</h2>
               <div class="right"><span class="chip chip-warn" data-det-head="camera" data-ar-key="app.cam.chip">Browser camera · not analysed</span></div>
             </div>
+            <fieldset class="det-model" data-model-group="camera">
+              <legend class="det-model-legend" data-ar-key="app.det.model.legend">Model</legend>
+              <div class="det-model-opts">
+                <label class="det-model-opt is-on">
+                  <input type="radio" name="det-model-camera" value="project" data-model="project" checked />
+                  <span class="det-model-body">
+                    <span class="det-model-name" data-ar-key="app.det.model.project">Project detector</span>
+                    <span class="det-model-desc" data-ar-key="app.det.model.project.desc">YOLO26n, trained on this project’s pool footage. Two classes: swimming, drowning.</span>
+                  </span>
+                </label>
+                <label class="det-model-opt">
+                  <input type="radio" name="det-model-camera" value="uddd" data-model="uddd" />
+                  <span class="det-model-body">
+                    <span class="det-model-name" data-ar-key="app.det.model.uddd">UDDD demo model</span>
+                    <span class="det-model-desc" data-ar-key="app.det.model.uddd.desc">YOLOv8s, trained on UDDD’s own pool recordings. Three classes: swimming, struggling, drowning.</span>
+                  </span>
+                </label>
+              </div>
+              <p class="det-model-note" data-model-note="camera" data-ar-key="app.det.model.provenance.project">The project detector is the checkpoint behind the recorded benchmark run on this pool. Source: docs/EVALUATION.md.</p>
+            </fieldset>
             <div class="detbar-wrap">
             <div class="detbar">
               <label class="switch">

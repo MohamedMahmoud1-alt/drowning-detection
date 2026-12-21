@@ -1,7 +1,8 @@
 /* NAJA — in-browser detection.
-   The project's own YOLO26n detector, exported to ONNX, run locally with
-   onnxruntime-web. Nothing is sent anywhere: the model, the WASM runtime and
-   the frames all stay in this tab. Off by default. */
+   Two of the repository's checkpoints, exported to ONNX, run locally with
+   onnxruntime-web: the project's own YOLO26n detector and the UDDD demo
+   checkpoint. Nothing is sent anywhere: the models, the WASM runtime and the
+   frames all stay in this tab. Off by default. */
 window.NAJA = window.NAJA || {};
 (function (N) {
   'use strict';
@@ -10,16 +11,40 @@ window.NAJA = window.NAJA || {};
   /* the webgpu build carries both the WebGPU and the WebAssembly execution
      providers, so one script serves every backend choice */
   var ORT_SCRIPT = 'ort.webgpu.min.js';
-  var MODEL_URL = 'assets/model/best.onnx';
-  var SIZE = 640;           // the input size the pipeline ran at
   var GPU_FIRST_MS = 4000;  // a GPU that cannot finish one frame in this long is not usable here
-  var CONF = 0.25;          // the threshold the reported metrics were measured at
-  var IOU = 0.45;
-  var NAMES = ['swim', 'drown'];
+
+  /* Everything that differs between the two checkpoints lives here: the input
+     size, the confidence it was measured at, and its own class list. A label,
+     a size or a threshold carried over from the other model would be a quiet
+     lie about what just ran, so none of it is shared. */
+  var MODELS = {
+    project: {
+      url: 'assets/model/best.onnx',
+      size: 640,            // the input size the pipeline ran at
+      conf: 0.25,           // the threshold the reported metrics were measured at
+      iou: 0.45,
+      classes: [
+        { key: 'app.det.state.swim', color: '--mark-active' },
+        { key: 'app.det.state.drown', color: '--mark-sub' }
+      ]
+    },
+    uddd: {
+      url: 'assets/model/uddd-b0r-512.onnx',
+      size: 512,            // docs/UDDD-DEMO.md: imgsz 512 for this checkpoint
+      conf: 0.25,           // docs/UDDD-DEMO.md: one threshold for the whole video
+      iou: 0.45,
+      classes: [
+        { key: 'app.det.state.swimming', color: '--mark-active' },
+        { key: 'app.det.state.struggling', color: '--mark-sub' },
+        { key: 'app.det.state.drowning', color: '--mark-alarm' }
+      ]
+    }
+  };
 
   var DET = N.DET = {
     state: 'off',           // off | loading | running | error | unavailable
     pref: 'auto',           // auto | cpu | gpu  (what the visitor asked for)
+    model: 'project',       // project | uddd  (which checkpoint runs)
     backend: '',            // webgpu | wasm    (what actually ran)
     fps: 0,
     ms: 0,
@@ -29,9 +54,36 @@ window.NAJA = window.NAJA || {};
   };
 
   var ort = null, session = null, loading = null;
+  /* bumped whenever the model or the backend changes, so a session that was
+     still loading for the old choice is never handed to the new one */
+  var token = 0;
+  var SIZE = MODELS.project.size, CONF = MODELS.project.conf,
+      IOU = MODELS.project.iou, CLASSES = MODELS.project.classes;
   var work = document.createElement('canvas');
-  work.width = SIZE; work.height = SIZE;
   var wctx = work.getContext('2d', { willReadFrequently: true });
+
+  function cur() { return MODELS[DET.model] || MODELS.project; }
+
+  function applyModel() {
+    var m = cur();
+    SIZE = m.size; CONF = m.conf; IOU = m.iou; CLASSES = m.classes;
+    work.width = SIZE; work.height = SIZE;
+  }
+  applyModel();
+
+  /* Returns true when the model actually changed, false when it was already
+     the selected one or the id is unknown. The session belongs to one model,
+     so it is dropped here and rebuilt by the next start. */
+  DET.setModel = function (id) {
+    if (!MODELS[id] || id === DET.model) return false;
+    DET.model = id;
+    applyModel();
+    token += 1;
+    session = null; loading = null;
+    DET.backend = '';
+    lastDets = []; nextId = 1;
+    return true;
+  };
 
   var target = null;   // { video, canvas, ctx, onStats, onError }
   var raf = 0, busy = false, lastTime = -1;
@@ -47,15 +99,15 @@ window.NAJA = window.NAJA || {};
     });
   }
 
-  function createWasm() {
+  function createWasm(url) {
     var opts = { executionProviders: ['wasm'], graphOptimizationLevel: 'all' };
-    return ort.InferenceSession.create(MODEL_URL, opts).catch(function (err) {
+    return ort.InferenceSession.create(url, opts).catch(function (err) {
       /* a threaded build can fail where the page is not cross-origin isolated
          or the device cannot spawn workers: fall back to one thread rather
          than losing the detector */
       if (ort.env.wasm.numThreads <= 1) throw err;
       ort.env.wasm.numThreads = 1;
-      return ort.InferenceSession.create(MODEL_URL, opts);
+      return ort.InferenceSession.create(url, opts);
     }).then(function (s) {
       DET.backend = 'wasm';
       return s;
@@ -64,12 +116,12 @@ window.NAJA = window.NAJA || {};
 
   /* Resolves with a WebGPU session, or null if WebGPU is not usable here for
      any reason. Never rejects: the caller decides what a null means. */
-  function createGpu() {
+  function createGpu(url) {
     return Promise.resolve().then(function () {
       if (typeof navigator === 'undefined' || !navigator.gpu || !navigator.gpu.requestAdapter) return null;
       return navigator.gpu.requestAdapter().then(function (adapter) {
         if (!adapter) return null;
-        return ort.InferenceSession.create(MODEL_URL, {
+        return ort.InferenceSession.create(url, {
           executionProviders: ['webgpu'],
           graphOptimizationLevel: 'all'
         }).then(function (s) {
@@ -80,41 +132,53 @@ window.NAJA = window.NAJA || {};
     }).catch(function () { return null; });
   }
 
+  function buildSession(url) {
+    if (typeof WebAssembly === 'undefined') {
+      DET.state = 'unavailable'; DET.error = 'nowasm';
+      return Promise.reject(new Error('nowasm'));
+    }
+    var ready = ort ? Promise.resolve() : loadScript(ORT_DIR + ORT_SCRIPT).then(function () {
+      ort = window.ort;
+      if (!ort || !ort.InferenceSession) throw new Error('noort');
+      /* 1.19+ resolves the wasm loader as a module, so this must be absolute */
+      ort.env.wasm.wasmPaths = new URL(ORT_DIR, document.baseURI).href;
+      var threads = (typeof SharedArrayBuffer !== 'undefined' && self.crossOriginIsolated)
+        ? Math.max(1, Math.min(4, navigator.hardwareConcurrency || 1)) : 1;
+      ort.env.wasm.numThreads = threads;
+      ort.env.wasm.simd = true;
+    });
+    return ready.then(function () {
+      DET.backend = '';
+      if (DET.pref === 'cpu') return createWasm(url);
+      return createGpu(url).then(function (gpuSession) {
+        if (gpuSession) return gpuSession;
+        /* GPU pinned by the visitor: do not quietly run on the CPU instead */
+        if (DET.pref === 'gpu') throw new Error('nogpu');
+        return createWasm(url);
+      });
+    });
+  }
+
   DET.load = function () {
     if (session) return Promise.resolve(session);
     if (loading) return loading;
-    loading = (function () {
-      if (typeof WebAssembly === 'undefined') {
-        DET.state = 'unavailable'; DET.error = 'nowasm';
-        return Promise.reject(new Error('nowasm'));
+    var myToken = token;
+    loading = buildSession(cur().url).then(function (s) {
+      if (myToken !== token) {
+        /* the visitor switched model while this one was in flight: drop the
+           stale session and load the one that is selected now */
+        loading = null;
+        return DET.load();
       }
-      return loadScript(ORT_DIR + ORT_SCRIPT).then(function () {
-        ort = window.ort;
-        if (!ort || !ort.InferenceSession) throw new Error('noort');
-        /* 1.19+ resolves the wasm loader as a module, so this must be absolute */
-        ort.env.wasm.wasmPaths = new URL(ORT_DIR, document.baseURI).href;
-        var threads = (typeof SharedArrayBuffer !== 'undefined' && self.crossOriginIsolated)
-          ? Math.max(1, Math.min(4, navigator.hardwareConcurrency || 1)) : 1;
-        ort.env.wasm.numThreads = threads;
-        ort.env.wasm.simd = true;
-        DET.backend = '';
-        if (DET.pref === 'cpu') return createWasm();
-        return createGpu().then(function (gpuSession) {
-          if (gpuSession) return gpuSession;
-          /* GPU pinned by the visitor: do not quietly run on the CPU instead */
-          if (DET.pref === 'gpu') throw new Error('nogpu');
-          return createWasm();
-        });
-      }).then(function (s) {
-        session = s;
-        return s;
-      }).catch(function (e) {
-        DET.state = 'error';
-        DET.backend = '';
-        DET.error = (e && (e.message === 'nowasm' || e.message === 'nogpu')) ? e.message : 'load';
-        throw e;
-      });
-    })();
+      session = s;
+      return s;
+    }).catch(function (e) {
+      loading = null;
+      DET.state = 'error';
+      DET.backend = '';
+      DET.error = (e && (e.message === 'nowasm' || e.message === 'nogpu')) ? e.message : 'load';
+      throw e;
+    });
     return loading;
   };
 
@@ -123,6 +187,7 @@ window.NAJA = window.NAJA || {};
     if (pref !== 'auto' && pref !== 'cpu' && pref !== 'gpu') return;
     if (DET.pref === pref) return;
     DET.pref = pref;
+    token += 1;
     session = null; loading = null;
   };
 
@@ -219,8 +284,10 @@ window.NAJA = window.NAJA || {};
   }
 
   function labelFor(b) {
-    var state = b.cls === 1 ? N.t('app.det.state.drown') : N.t('app.det.state.swim');
-    return state + ' ' + b.score.toFixed(2);
+    var c = CLASSES[b.cls];
+    /* a class this build cannot name is shown as its index, never as another
+       model's label */
+    return (c ? N.t(c.key) : '#' + b.cls) + ' ' + b.score.toFixed(2);
   }
 
   function draw(boxes, video, canvas) {
@@ -228,8 +295,8 @@ window.NAJA = window.NAJA || {};
     var w = video.videoWidth, h = video.videoHeight;
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
     ctx.clearRect(0, 0, w, h);
-    var cSwim = css('--mark-active', '#2F7A4E');
-    var cDrown = css('--mark-sub', '#B57A12');
+    var palette = CLASSES.map(function (c) { return css(c.color, '#2F7A4E'); });
+    var cOut = css('--mark-out', '#98A1A5');
     var cInk = css('--paper', '#F4F2EC');
     var fs = Math.max(10, Math.min(15, Math.round(w / 84)));
     ctx.lineWidth = Math.max(1.5, w / 640);
@@ -238,7 +305,7 @@ window.NAJA = window.NAJA || {};
     ctx.textAlign = 'left';
     ctx.direction = 'ltr';   /* the canvas inherits the page's RTL direction otherwise */
     boxes.forEach(function (b) {
-      var col = b.cls === 1 ? cDrown : cSwim;
+      var col = palette[b.cls] || cOut;
       ctx.strokeStyle = col;
       ctx.strokeRect(b.x1, b.y1, b.x2 - b.x1, b.y2 - b.y1);
       var text = labelFor(b);
