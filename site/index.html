@@ -246,10 +246,21 @@
             <h3 data-ar-key="c4.t">A model that works on UDDD, and does not transfer</h3>
             <span class="unit" data-ar-key="c4.u">mAP@50 · overall</span>
           </div>
-          <p class="chart-sub" data-ar-key="c4.s">Fine-tuned from a drowning checkpoint, the model reaches 0.766 on UDDD's own test split and 0.812 on its drowning class. That is one split of three contiguous takes: the same swimmer, pool and cameras as its training blocks. On the project's own footage the same model scores 0.006, and 0.000 when both sides are rebuilt as matched 224 px crops.</p>
+          <p class="chart-sub" data-ar-key="c4.s">Fine-tuned from a drowning checkpoint, the model reaches 0.766 on the split committed in December, whose test set begins one frame after training ends, and 0.812 on that split's drowning class. Rebuilt with the buffer dropped, so test starts 432 frames after training, the same model reaches 0.117 on drowning with recall 0.000. On the project's own footage it scores 0.006, and 0.000 when both sides are rebuilt as matched 224 px crops.</p>
           <div class="chart" data-chart="transfer"></div>
         </div>
         <figcaption><span data-ar-key="c4.cap">The capacity-matched control behind the middle bar: holding the architecture fixed and changing only the starting weights moved drowning mAP@50 by +0.267; a four-times-larger model from the same COCO start moved it by +0.010.</span><span class="src">experiments/external-datasets-2026-12/results-gpu.md</span></figcaption>
+      </figure>
+
+      <figure class="wide">
+        <div class="chart-card">
+          <div class="chart-head">
+            <h3 data-ar-key="c5.t">The same model, on a split with a real gap</h3>
+            <span class="unit" data-ar-key="c5.u">drowning · held-out test</span>
+          </div>
+          <p class="chart-sub" data-ar-key="c5.s">Rebuilt with the buffer dropped: 3,927 train, 497 validation and 493 test images, with the first test frame 432 frames (14.4 s) after the last training frame. Drowning mAP@50 falls from 0.766 to 0.117 and recall to 0.000, while swimming holds at 0.746 and struggling at 0.9999. Frame by frame at a 0.001 threshold no drowning box appears on any of the 493 test frames; the model calls the drowning swimmer swimming at 0.92-0.93, and finds swimming in all 231 of its held-out frames at 0.90 mean confidence.</p>
+        </div>
+        <figcaption><span data-ar-key="c5.cap">Validation could not have caught this: it still sits between two training blocks, which is why validation drowning mAP@50 reads 1.000 at every checkpoint of every run.</span><span class="src">docs/uddd-gap150-2026-12-21.md</span></figcaption>
       </figure>
     </div>
 
@@ -293,7 +304,7 @@
         <div class="fig" data-ar-key="l1.fig">Unmeasured</div>
         <div>
           <h3 data-ar-key="l1.t">Alarm precision and recall</h3>
-          <p data-ar-key="l1.p">There is no labelled event ground truth and no held-out footage. Every measurement in the project is a detection metric, a clip classification or a runtime figure. Nothing establishes how often the system would alarm, or on what.</p>
+          <p data-ar-key="l1.p">There is no labelled event ground truth, so nothing here establishes how often the system would alarm. Every measurement in the project is a detection metric, a clip classification or a runtime figure. What the held-out split does establish is that drowning detection does not generalise: see the transfer result above.</p>
           <div class="src">docs/PROJECT-REPORT.md §5, H1</div>
         </div>
       </div>
@@ -301,8 +312,8 @@
         <div class="fig">0.006</div>
         <div>
           <h3 data-ar-key="l2.t">Transfer collapses</h3>
-          <p data-ar-key="l2.p">The drowning-pretrained model scores 0.766 mAP@50 on UDDD's own test split, 0.006 on the project's footage, and 0.000 when both sides are matched crops. A public dataset is not a substitute for labelled data from the pool you intend to watch.</p>
-          <div class="src">experiments/external-datasets-2026-12/results-gpu.md</div>
+          <p data-ar-key="l2.p">The drowning-pretrained model scores 0.766 mAP@50 on the split committed in December, where the test set begins one frame after training ends, and 0.812 on that split's drowning class. Rebuilt with the buffer dropped, so the first test frame is 432 frames clear of training, the same model reaches 0.117 on drowning with recall 0.000. On the project's own footage it scores 0.006, and 0.000 when both sides are matched crops.</p>
+          <div class="src">docs/uddd-gap150-2026-12-21.md · experiments/external-datasets-2026-12/results-gpu.md</div>
         </div>
       </div>
       <div class="limit">
@@ -314,11 +325,11 @@
         </div>
       </div>
       <div class="limit">
-        <div class="fig" data-ar-key="l4.fig">No held-out video</div>
+        <div class="fig" data-ar-key="l4.fig">0.117</div>
         <div>
-          <h3 data-ar-key="l4.t">Every video number is in-domain</h3>
-          <p data-ar-key="l4.p">The 91 clips and 48,070 frames are the label set of a public repository that rebuilds them from 82 YouTube videos. There is no second pool, no second camera and no licence for the footage.</p>
-          <div class="src">experiments/external-datasets-2026-12/reports/z5cc-labels.md</div>
+          <h3 data-ar-key="l4.t">Held out, and drowning does not hold up</h3>
+          <p data-ar-key="l4.p">The only unseen drowning evidence this dataset contains is 131 frames, 4.4 s, from one take, starting 432 frames after the last training frame. On them, at a 0.001 threshold, no drowning box appears on any of the 493 test frames, and none at 0.00005 on a sample of the drowning frames: the model labels the drowning swimmer swimming at 0.92-0.93. Swimming is found in all 231 of its held-out frames at 0.90 mean confidence, so the failure is classification, not detection. There is no second pool, no second camera and no licence for the footage.</p>
+          <div class="src">docs/uddd-gap150-2026-12-21.md</div>
         </div>
       </div>
       <div class="limit">

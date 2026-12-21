@@ -566,7 +566,7 @@
 
         <div class="notice" style="margin-top:16px">
           <span class="ico" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 8v5M12 16.5v.5"/><circle cx="12" cy="12" r="9"/></svg></span>
-          <div data-ar-key="app.m.notice">Alarm precision and recall are not measured anywhere in this project, and these detection metrics do not stand in for them. On UDDD's own test split a drowning-pretrained model reaches 0.812 mAP@50 for the drowning class; on the project's own footage the same model scores 0.006, and 0.000 with matched crops.</div>
+          <div data-ar-key="app.m.notice">Alarm precision and recall are not measured anywhere in this project, and these detection metrics do not stand in for them. On the UDDD split committed in December, whose test set begins one frame after training ends, a drowning-pretrained model reaches 0.812 mAP@50 for the drowning class. On a rebuilt split with a 432-frame gap the same model reaches 0.117 with recall 0.000, and on the project's own footage 0.006, or 0.000 with matched crops. <span class="src" style="display:inline">docs/uddd-gap150-2026-12-21.md</span></div>
         </div>
       </section>
 
