@@ -148,17 +148,18 @@
     var E = D.external;
     var rows = [
       { label: N.t('chart.uddd'), v: E.uddd, note: E.uddd.toFixed(3) },
+      { label: N.t('chart.control'), v: E.udddControl, note: E.udddControl.toFixed(3) },
       { label: N.t('chart.full'), v: E.full, note: E.full.toFixed(3) },
       { label: N.t('chart.crop'), v: E.crop, note: E.crop.toFixed(3) }
     ];
-    var w = 660, h = 246, L = 156, R = 62, T = 26, B = 40;
+    var w = 660, h = 292, L = 156, R = 62, T = 26, B = 40;
     var svg = frame(w, h);
     var iw = w - L - R;
-    var maxY = 0.8;
+    var maxY = 1.0;
     var x = function (v) { return L + (v / maxY) * iw; };
     var rh = 34, gap = 22;
     var g = el('g', { class: 'grid' }, svg);
-    for (var v = 0; v <= 0.8; v += 0.2) {
+    for (var v = 0; v <= 1.0; v += 0.2) {
       el('line', { x1: x(v), x2: x(v), y1: T - 6, y2: T + rows.length * (rh + gap) - gap + 6 }, g);
       txt(svg, x(v), T + rows.length * (rh + gap) - gap + 22, v.toFixed(1), '', 'middle');
     }
