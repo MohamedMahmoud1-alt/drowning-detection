@@ -2,7 +2,7 @@
 
 What this project is, what it has measured, and what its measurements cover.
 
-Written in December 2026 against the repository at `d9ce980`. Every number below names the file it comes from. Where two documents disagree, both are named and the disagreement is left standing rather than resolved in the project's favour.
+December 2026, against the repository at the time of writing. Every number below names the file it comes from. Where two documents disagree, both are named and the disagreement is left standing rather than resolved in the project's favour.
 
 Companion documents, each with a narrower job: `docs/EVALUATION.md` and `docs/EXPERIMENTS.md` (the project's own measurements), `experiments/external-datasets-2026-12/` (the external-dataset work), and `docs/internal/` (the reviews kept for the record). This page says which of those numbers can be trusted, and for what.
 
